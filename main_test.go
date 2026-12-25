@@ -1,0 +1,103 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/mysteryzzp/xddns/config"
+	"github.com/mysteryzzp/xddns/dns"
+)
+
+type fakeDNS struct {
+	domains []dns.Domain
+}
+
+func (f *fakeDNS) ListMainDomains() ([]dns.Domain, error) { return f.domains, nil }
+func (f *fakeDNS) ListAllRecords(string) ([]dns.Record, error) {
+	return nil, nil
+}
+func (f *fakeDNS) QueryRecords(dns.QueryRecordParams) ([]dns.Record, error) {
+	return nil, nil
+}
+func (f *fakeDNS) AddRecord(dns.AddRecordParams) error   { return nil }
+func (f *fakeDNS) EditRecord(dns.EditRecordParams) error { return nil }
+func (f *fakeDNS) DelRecord(dns.DelRecordParams) error   { return nil }
+
+func resetTestClients() {
+	_aliClient = nil
+	_cloudflareClient = nil
+	config.Config = nil
+}
+
+func loadTestConfig(t *testing.T, content string) {
+	t.Helper()
+	cfgPath := filepath.Join(t.TempDir(), "xddns-config.yaml")
+	if err := os.WriteFile(cfgPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Init(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestObtainClientNilConfig(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+
+	c, err := obtainClient("", "izzp.me")
+	if err == nil || c != nil {
+		t.Fatalf("expected error for nil config, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientRegisterValidation(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "cloudflare:\n  token: test-token\n")
+
+	if c, err := obtainClient("ali", "izzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error when ali is unconfigured, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("unknown", "izzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error for unknown register, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("cf", "izzp.me"); err != nil || c == nil {
+		t.Fatalf("expected cf client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("cloudflare", "izzp.me"); err != nil || c == nil {
+		t.Fatalf("expected cloudflare client, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientNoProvidersConfigured(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "ali: {}\ncloudflare: {}\n")
+
+	if c, err := obtainClient("", "izzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error when no provider is configured, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("cf", "izzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error when cf is unconfigured, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientAutoDetectAndDomainMatching(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "cloudflare:\n  token: test-token\n")
+
+	fakeCF := &fakeDNS{domains: []dns.Domain{{Name: "izzp.me", Id: "z1"}}}
+	_cloudflareClient = fakeCF
+
+	if c, err := obtainClient("", "izzp.me"); err != nil || c != fakeCF {
+		t.Fatalf("expected fakeCF for izzp.me, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "www.izzp.me"); err != nil || c != fakeCF {
+		t.Fatalf("expected fakeCF for www.izzp.me, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "notizzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error for notizzp.me, got client=%v err=%v", c, err)
+	}
+}

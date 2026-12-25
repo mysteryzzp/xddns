@@ -12,7 +12,7 @@ import (
 	"strconv"
 )
 
-const _CF_API = "https://api.cloudflare.com/client/v4"
+var _CF_API = "https://api.cloudflare.com/client/v4"
 
 type _API struct {
 	Token string
@@ -100,6 +100,7 @@ func (api *_API) get(p string, params map[string]string, result any) error {
 		log.Println(e)
 		return e
 	}
+	defer resp.Body.Close()
 	data, e := io.ReadAll(resp.Body)
 	if e != nil {
 		log.Println(e)
@@ -141,6 +142,7 @@ func (api *_API) post(p string, method string, body any, result any) error {
 		log.Println(e)
 		return e
 	}
+	defer resp.Body.Close()
 	data, e = io.ReadAll(resp.Body)
 	if e != nil {
 		log.Println(e)
@@ -156,9 +158,15 @@ func (api *_API) post(p string, method string, body any, result any) error {
 	return e
 }
 
-func (api *_API) ListZones() (*ZonesRes, error) {
+func (api *_API) ListZones(page int) (*ZonesRes, error) {
 	rtn := &ZonesRes{}
-	var e = api.get("/zones", nil, rtn)
+	params := map[string]string{
+		"per_page": "50",
+	}
+	if page > 0 {
+		params["page"] = strconv.Itoa(page)
+	}
+	var e = api.get("/zones", params, rtn)
 	return rtn, e
 }
 

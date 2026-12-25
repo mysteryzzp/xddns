@@ -29,7 +29,7 @@ func (da *DnsAli) resolve(domain string) (*dns.DomainResolved, error) {
 		return nil, e
 	}
 	for _, d := range all {
-		if strings.HasSuffix(domain, d.Name) {
+		if domain == d.Name || strings.HasSuffix(domain, "."+d.Name) {
 			rr := strings.TrimSuffix(domain, d.Name)
 			if strings.HasSuffix(rr, ".") {
 				rr = rr[0 : len(rr)-1]

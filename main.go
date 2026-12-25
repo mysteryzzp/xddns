@@ -98,18 +98,38 @@ func testAli(ctx *cli.Context) error {
 var _aliClient dns.IDns
 var _cloudflareClient dns.IDns
 
+func matchDomain(fullDomain, mainDomain string) bool {
+	return fullDomain == mainDomain || strings.HasSuffix(fullDomain, "."+mainDomain)
+}
+
 func obtainClient(register string, fullDomain string) (dns.IDns, error) {
+	if config.Config == nil {
+		return nil, errors.New("配置未初始化")
+	}
 	if _aliClient == nil && config.Config.Ali.KeyId != "" {
 		_aliClient = ali.New()
 	}
 	if _cloudflareClient == nil && config.Config.CloudFlare.Token != "" {
 		_cloudflareClient = cf.New()
 	}
-	if register == "ali" {
+	switch register {
+	case "ali":
+		if _aliClient == nil {
+			return nil, errors.New("未配置 ali 密钥")
+		}
 		return _aliClient, nil
-	}
-	if register == "cf" {
+	case "cf", "cloudflare":
+		if _cloudflareClient == nil {
+			return nil, errors.New("未配置 cloudflare token")
+		}
 		return _cloudflareClient, nil
+	case "":
+		// auto-detect below
+	default:
+		return nil, fmt.Errorf("不支持的域名注册商: %s (可选: ali/cf)", register)
+	}
+	if _cloudflareClient == nil && _aliClient == nil {
+		return nil, errors.New("未配置 ali 或 cloudflare")
 	}
 	var clients = []dns.IDns{_cloudflareClient, _aliClient}
 	for _, client := range clients {
@@ -119,7 +139,7 @@ func obtainClient(register string, fullDomain string) (dns.IDns, error) {
 				return nil, e
 			}
 			for _, v := range all {
-				if strings.HasSuffix(fullDomain, v.Name) {
+				if matchDomain(fullDomain, v.Name) {
 					return client, nil
 				}
 			}
@@ -129,8 +149,9 @@ func obtainClient(register string, fullDomain string) (dns.IDns, error) {
 }
 
 func main() {
-	logFile, _ := os.OpenFile("xddns.log", os.O_WRONLY|os.O_CREATE, os.ModePerm)
-	log.SetOutput(logFile)
+	if logFile, err := os.OpenFile("xddns.log", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644); err == nil {
+		log.SetOutput(logFile)
+	}
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 	app := &cli.App{
 		Usage: "操作阿里dns解析记录",

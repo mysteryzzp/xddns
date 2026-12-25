@@ -30,7 +30,7 @@ func (cf *DnsCloudFlare) resolve(domain string) (*dns.DomainResolved, error) {
 		return nil, e
 	}
 	for _, v := range all {
-		if strings.HasSuffix(domain, v.Name) {
+		if domain == v.Name || strings.HasSuffix(domain, "."+v.Name) {
 			rr := strings.TrimSuffix(domain, v.Name)
 			if strings.HasSuffix(rr, ".") {
 				rr = rr[0 : len(rr)-1]
@@ -53,8 +53,9 @@ func (cf *DnsCloudFlare) ListMainDomains() ([]dns.Domain, error) {
 		return cf.domains, nil
 	}
 	rtn := make([]dns.Domain, 0)
+	page := 1
 	for {
-		res, e := api.ListZones()
+		res, e := api.ListZones(page)
 		if e != nil {
 			return nil, e
 		}
@@ -64,9 +65,10 @@ func (cf *DnsCloudFlare) ListMainDomains() ([]dns.Domain, error) {
 				Id:   v.Id,
 			})
 		}
-		if len(rtn) >= res.ResultInfo.Count {
+		if len(res.Result) == 0 || (res.ResultInfo.TotalCount > 0 && len(rtn) >= res.ResultInfo.TotalCount) || (res.ResultInfo.TotalCount == 0 && len(rtn) >= res.ResultInfo.Count) {
 			break
 		}
+		page++
 	}
 	cf.domains = rtn
 	return rtn, nil
@@ -78,21 +80,32 @@ func (cf *DnsCloudFlare) ListAllRecords(domain string) ([]dns.Record, error) {
 	if e != nil {
 		return nil, e
 	}
-	res, e := api.List(ApiListParams{Zone: info.DomainName})
-	if e != nil {
-		return nil, e
-	}
 	rtn := make([]dns.Record, 0)
-	for _, v := range res.Result {
-		rtn = append(rtn, dns.Record{
-			Id:      v.ID,
-			Domain:  v.Name,
-			Type:    string(v.Type),
-			Value:   v.Content,
-			Enabled: true,
-			Proxied: v.Proxied,
-			TLT:     v.TTL,
+	page := 1
+	for {
+		res, e := api.List(ApiListParams{
+			Zone:    info.DomainName,
+			Page:    page,
+			PerPage: 100,
 		})
+		if e != nil {
+			return nil, e
+		}
+		for _, v := range res.Result {
+			rtn = append(rtn, dns.Record{
+				Id:      v.ID,
+				Domain:  v.Name,
+				Type:    string(v.Type),
+				Value:   v.Content,
+				Enabled: true,
+				Proxied: v.Proxied,
+				TLT:     v.TTL,
+			})
+		}
+		if len(res.Result) == 0 || (res.ResultInfo.TotalCount > 0 && len(rtn) >= res.ResultInfo.TotalCount) || (res.ResultInfo.TotalCount == 0 && len(rtn) >= res.ResultInfo.Count) {
+			break
+		}
+		page++
 	}
 	return rtn, nil
 }

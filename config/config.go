@@ -55,6 +55,6 @@ func Init(file string) error {
 	}
 	e = yaml.NewDecoder(r).Decode(Config)
 	r.Close()
-	log.Println(Config)
+	log.Printf("config loaded from %s (ali=%v, cloudflare=%v)", file, Config.Ali.KeyId != "", Config.CloudFlare.Token != "")
 	return e
 }
