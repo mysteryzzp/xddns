@@ -37,6 +37,37 @@ var flagTTL = &cli.IntFlag{
 	Required: false,
 }
 
+var flagProxied = &cli.BoolFlag{
+	Name:  "proxied",
+	Usage: "是否开启 Cloudflare 代理（仅 Cloudflare 支持）",
+}
+
+var flagEnabled = &cli.BoolFlag{
+	Name:  "enabled",
+	Usage: "是否启用记录（传入 --enabled=false 可关闭）",
+}
+
+var flagPriority = &cli.IntFlag{
+	Name:  "priority",
+	Usage: "记录优先级（仅阿里云 MX 等记录支持）",
+}
+
+func optionalIntFlag(ctx *cli.Context, name string) *int {
+	if !ctx.IsSet(name) {
+		return nil
+	}
+	v := ctx.Int(name)
+	return &v
+}
+
+func optionalBoolFlag(ctx *cli.Context, name string) *bool {
+	if !ctx.IsSet(name) {
+		return nil
+	}
+	v := ctx.Bool(name)
+	return &v
+}
+
 var flagRegister = &cli.StringFlag{
 	Name:     "register",
 	Usage:    "域名注册商 ali/cf。同时配置多个服务商时需传此参数，或在配置文件中为各服务商配置 domains 后按域名自动选择；域名重复时必须传此参数",

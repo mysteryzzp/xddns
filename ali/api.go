@@ -23,6 +23,8 @@ type _API struct {
 	Region          string
 }
 
+var _ALI_API_BASE = "https://alidns.%s.aliyuncs.com"
+
 type Request struct {
 	Method string
 	Action string
@@ -248,7 +250,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 
 	var queryString = buildQueryString(req.Query)
 	var bodyHash = hash(req.Body)
-	var u = fmt.Sprintf("https://alidns.%s.aliyuncs.com/?%s", a.Region, queryString)
+	var u = fmt.Sprintf(_ALI_API_BASE, a.Region) + "/?" + queryString
 	log.Println("ali.send", u)
 	var headers = map[string]string{}
 
@@ -379,46 +381,44 @@ func (a *_API) ListSub(req DescribeSubDomainRecordsReq) (*DescribeSubDomainRecor
 }
 
 func (a *_API) Add(req AddDomainRecordReq) (*AddDomainRecordRes, error) {
-	if req.TTL <= 0 {
-		req.TTL = 600
+	var query = map[string]string{
+		"DomainName": req.DomainName,
+		"RR":         req.RR,
+		"Type":       req.Type,
+		"Value":      req.Value,
 	}
-	if req.Priority == 0 {
-		req.Priority = 1
+	if req.TTL > 0 {
+		query["TTL"] = strconv.Itoa(req.TTL)
+	}
+	if req.Priority > 0 {
+		query["Priority"] = strconv.Itoa(req.Priority)
 	}
 	var rtn = &AddDomainRecordRes{}
 	_, e := a.Send(&Request{
 		Action: "AddDomainRecord",
-		Query: map[string]string{
-			"DomainName": req.DomainName,
-			"RR":         req.RR,
-			"Type":       req.Type,
-			"Value":      req.Value,
-			"TTL":        strconv.Itoa(req.TTL),
-			"Priority":   strconv.Itoa(req.Priority),
-		},
+		Query:  query,
 		Result: rtn,
 	})
 	return rtn, e
 }
 
 func (a *_API) Update(req UpdateDomainRecordReq) (*UpdateDomainRecordRes, error) {
-	if req.TTL <= 0 {
-		req.TTL = 600
+	var query = map[string]string{
+		"RecordId": req.RecordId,
+		"RR":       req.RR,
+		"Type":     req.Type,
+		"Value":    req.Value,
 	}
-	if req.Priority == 0 {
-		req.Priority = 1
+	if req.TTL > 0 {
+		query["TTL"] = strconv.Itoa(req.TTL)
+	}
+	if req.Priority > 0 {
+		query["Priority"] = strconv.Itoa(req.Priority)
 	}
 	var rtn = &UpdateDomainRecordRes{}
 	_, e := a.Send(&Request{
 		Action: "UpdateDomainRecord",
-		Query: map[string]string{
-			"RecordId": req.RecordId,
-			"RR":       req.RR,
-			"Type":     req.Type,
-			"Value":    req.Value,
-			"TTL":      strconv.Itoa(req.TTL),
-			"Priority": strconv.Itoa(req.Priority),
-		},
+		Query:  query,
 		Result: rtn,
 	})
 	return rtn, e

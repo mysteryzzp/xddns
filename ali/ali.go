@@ -96,12 +96,14 @@ func (da *DnsAli) ListAllRecords(mainDomain string) ([]dns.Record, error) {
 				fullDomain = v.RR + "." + mainDomain
 			}
 			rtn = append(rtn, dns.Record{
-				Id:      v.RecordId,
-				Type:    v.Type,
-				Enabled: v.Status == "ENABLE",
-				Value:   v.Value,
-				Domain:  fullDomain,
-				TLT:     v.TTL,
+				Id:       v.RecordId,
+				Type:     v.Type,
+				Enabled:  v.Status == "ENABLE",
+				Value:    v.Value,
+				Domain:   fullDomain,
+				TTL:      v.TTL,
+				Priority: v.Priority,
+				Weight:   v.Weight,
 			})
 		}
 		return res.TotalCount, rtn, nil
@@ -146,11 +148,14 @@ func (da *DnsAli) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, erro
 				fullDomain = v.RR + "." + info.DomainName
 			}
 			rtn = append(rtn, dns.Record{
-				Id:      v.RecordId,
-				Type:    v.Type,
-				Enabled: v.Status == "ENABLE",
-				Value:   v.Value,
-				Domain:  fullDomain,
+				Id:       v.RecordId,
+				Type:     v.Type,
+				Enabled:  v.Status == "ENABLE",
+				Value:    v.Value,
+				Domain:   fullDomain,
+				TTL:      v.TTL,
+				Priority: v.Priority,
+				Weight:   v.Weight,
 			})
 		}
 		return res.TotalCount, rtn, nil
@@ -170,16 +175,36 @@ func (da *DnsAli) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, erro
 }
 
 func (da *DnsAli) AddRecord(params dns.AddRecordParams) error {
+	if params.Enabled != nil && !*params.Enabled {
+		return fmt.Errorf("ali add record %s: %w: enabled=false", params.Domain, dns.ErrUnsupportedField)
+	}
+	if params.Proxied != nil && *params.Proxied {
+		return fmt.Errorf("ali add record %s: %w: proxied", params.Domain, dns.ErrUnsupportedField)
+	}
+	if params.TTL != nil && *params.TTL <= 0 {
+		return fmt.Errorf("ali add record %s: %w: ttl must be positive, got %d", params.Domain, dns.ErrInvalidField, *params.TTL)
+	}
 	info, e := da.resolve(params.Domain)
 	if e != nil {
 		return e
+	}
+	var ttl int
+	if params.TTL != nil {
+		ttl = *params.TTL
+	}
+	priority := 0
+	if params.Priority != nil {
+		priority = *params.Priority
+	} else if strings.EqualFold(params.Type, "MX") {
+		priority = 1
 	}
 	_, e = api.Add(AddDomainRecordReq{
 		DomainName: info.DomainName,
 		Type:       params.Type,
 		RR:         info.RR,
 		Value:      params.Value,
-		TTL:        params.TTL,
+		TTL:        ttl,
+		Priority:   priority,
 	})
 	if e != nil {
 		return fmt.Errorf("ali add record %s (type %s): %w", params.Domain, params.Type, e)
@@ -202,23 +227,45 @@ func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
 
 	if len(exists) == 0 {
 		return da.AddRecord(dns.AddRecordParams{
-			Domain: params.Domain,
-			Type:   params.Type,
-			Value:  params.Value,
-			TTL:    params.TTL,
+			Domain:   params.Domain,
+			Type:     params.Type,
+			Value:    params.Value,
+			TTL:      params.TTL,
+			Enabled:  params.Enabled,
+			Proxied:  params.Proxied,
+			Priority: params.Priority,
 		})
 	}
 
+	current := exists[0]
+	if params.Enabled != nil && *params.Enabled != current.Enabled {
+		return fmt.Errorf("ali update record %s (id %s): %w: enabled", params.Domain, current.Id, dns.ErrUnsupportedField)
+	}
+	if params.Proxied != nil && *params.Proxied {
+		return fmt.Errorf("ali update record %s (id %s): %w: proxied", params.Domain, current.Id, dns.ErrUnsupportedField)
+	}
+	if params.TTL != nil && *params.TTL <= 0 {
+		return fmt.Errorf("ali update record %s (id %s): %w: ttl must be positive, got %d", params.Domain, current.Id, dns.ErrInvalidField, *params.TTL)
+	}
+	ttl := current.TTL
+	if params.TTL != nil {
+		ttl = *params.TTL
+	}
+	priority := current.Priority
+	if params.Priority != nil {
+		priority = *params.Priority
+	}
 	// 保留原记录 Id，直接更新第一条记录，删除多余的重复记录
 	_, e = api.Update(UpdateDomainRecordReq{
-		RecordId: exists[0].Id,
+		RecordId: current.Id,
 		RR:       info.RR,
 		Type:     params.Type,
 		Value:    params.Value,
-		TTL:      params.TTL,
+		TTL:      ttl,
+		Priority: priority,
 	})
 	if e != nil {
-		return fmt.Errorf("ali update record %s (id %s): %w", params.Domain, exists[0].Id, e)
+		return fmt.Errorf("ali update record %s (id %s): %w", params.Domain, current.Id, e)
 	}
 	for _, record := range exists[1:] {
 		_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})

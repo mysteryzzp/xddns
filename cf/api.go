@@ -83,17 +83,17 @@ type CreateParams struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"`
 	Proxied bool   `json:"proxied"`
-	TTL     int    `json:"ttl,omitempty"`
+	TTL     *int   `json:"ttl,omitempty"`
 }
 
 type UpdateParams struct {
 	Zone     string `json:"-"`
 	RecordID string `json:"-"`
-	Content  string `json:"content"`
-	Name     string `json:"name"`
-	Proxied  bool   `json:"proxied"`
-	Type     string `json:"type"`
-	TTL      int    `json:"ttl,omitempty"`
+	Content  string `json:"content,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Proxied  *bool  `json:"proxied,omitempty"`
+	Type     string `json:"type,omitempty"`
+	TTL      *int   `json:"ttl,omitempty"`
 }
 
 type Zone struct {

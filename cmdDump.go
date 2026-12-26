@@ -22,7 +22,7 @@ func cmdDumpAction(ctx *cli.Context) error {
 		return e
 	}
 	fmt.Println("totalcount", len(resp))
-	fmt.Printf("%50s %7s %7s %50s %6s\n", "domain", "type", "proxied", "value", "tlt")
+	fmt.Printf("%50s %7s %7s %50s %6s\n", "domain", "type", "proxied", "value", "ttl")
 	fmt.Println(strings.Repeat("-", 130))
 	for _, record := range resp {
 		value := record.Value
@@ -33,7 +33,7 @@ func cmdDumpAction(ctx *cli.Context) error {
 		if record.Proxied {
 			proxied = "proxied"
 		}
-		fmt.Printf("%50s %7s %7s %50s %6d\n", record.Domain, record.Type, proxied, value, record.TLT)
+		fmt.Printf("%50s %7s %7s %50s %6d\n", record.Domain, record.Type, proxied, value, record.TTL)
 	}
 	return nil
 }

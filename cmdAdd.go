@@ -17,6 +17,9 @@ var cmdAdd = &cli.Command{
 		flagRecordType,
 		flagValue,
 		flagTTL,
+		flagEnabled,
+		flagProxied,
+		flagPriority,
 		flagRegister,
 	},
 	Action: actionAdd,
@@ -26,7 +29,10 @@ func actionAdd(ctx *cli.Context) error {
 	domain := flagDomain.Get(ctx)
 	t := flagRecordType.Get(ctx)
 	value := flagValue.Get(ctx)
-	ttl := flagTTL.Get(ctx)
+	ttl := optionalIntFlag(ctx, "ttl")
+	enabled := optionalBoolFlag(ctx, "enabled")
+	proxied := optionalBoolFlag(ctx, "proxied")
+	priority := optionalIntFlag(ctx, "priority")
 	register := flagRegister.Get(ctx)
 	if t == "" {
 		return errors.New("need param --type")
@@ -40,9 +46,12 @@ func actionAdd(ctx *cli.Context) error {
 		return e
 	}
 	return client.AddRecord(dns.AddRecordParams{
-		Domain: domain,
-		Type:   t,
-		Value:  value,
-		TTL:    ttl,
+		Domain:   domain,
+		Type:     t,
+		Value:    value,
+		TTL:      ttl,
+		Enabled:  enabled,
+		Proxied:  proxied,
+		Priority: priority,
 	})
 }

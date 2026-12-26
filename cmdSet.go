@@ -13,7 +13,10 @@ func cmdSetAction(ctx *cli.Context) error {
 	domain := flagDomain.Get(ctx)
 	t := flagRecordType.Get(ctx)
 	value := flagValue.Get(ctx)
-	tlt := flagTTL.Get(ctx)
+	ttl := optionalIntFlag(ctx, "ttl")
+	enabled := optionalBoolFlag(ctx, "enabled")
+	proxied := optionalBoolFlag(ctx, "proxied")
+	priority := optionalIntFlag(ctx, "priority")
 	register := flagRegister.Get(ctx)
 	if t == "" {
 		return errors.New("need param --type")
@@ -27,10 +30,13 @@ func cmdSetAction(ctx *cli.Context) error {
 		return e
 	}
 	return client.EditRecord(dns.EditRecordParams{
-		Domain: domain,
-		Type:   t,
-		Value:  value,
-		TTL:    tlt,
+		Domain:   domain,
+		Type:     t,
+		Value:    value,
+		TTL:      ttl,
+		Enabled:  enabled,
+		Proxied:  proxied,
+		Priority: priority,
 	})
 }
 
@@ -42,6 +48,9 @@ var cmdSet = &cli.Command{
 		flagRecordType,
 		flagValue,
 		flagTTL,
+		flagEnabled,
+		flagProxied,
+		flagPriority,
 		flagRegister,
 	},
 	Action: cmdSetAction,

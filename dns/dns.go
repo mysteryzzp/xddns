@@ -1,9 +1,17 @@
 package dns
 
+import "errors"
+
 const RECORD_TYPE_A = "A"
 const RECORD_TYPE_AAAA = "AAAA"
 const RECORD_TYPE_CNAME = "CNAME"
 const RECORD_TYPE_TXT = "TXT"
+
+// ErrUnsupportedField 表示当前服务商不支持修改某个记录字段。
+var ErrUnsupportedField = errors.New("unsupported record field")
+
+// ErrInvalidField 表示传入的记录字段值不合法。
+var ErrInvalidField = errors.New("invalid record field")
 
 type DomainResolved struct {
 	// ali: 主域名(veikr.com)，   cloudflare: zoneid
@@ -12,13 +20,15 @@ type DomainResolved struct {
 }
 
 type Record struct {
-	Id      string
-	Domain  string
-	Type    string
-	Value   string
-	Enabled bool
-	Proxied bool
-	TLT     int
+	Id       string
+	Domain   string
+	Type     string
+	Value    string
+	Enabled  bool
+	Proxied  bool
+	TTL      int
+	Priority int
+	Weight   int
 }
 
 type QueryRecordParams struct {
@@ -27,10 +37,13 @@ type QueryRecordParams struct {
 }
 
 type AddRecordParams struct {
-	Domain string
-	Type   string
-	Value  string
-	TTL    int
+	Domain   string
+	Type     string
+	Value    string
+	TTL      *int
+	Enabled  *bool
+	Proxied  *bool
+	Priority *int
 }
 
 type DelRecordParams struct {
@@ -39,10 +52,13 @@ type DelRecordParams struct {
 }
 
 type EditRecordParams struct {
-	Domain string
-	Type   string
-	Value  string
-	TTL    int
+	Domain   string
+	Type     string
+	Value    string
+	TTL      *int
+	Enabled  *bool
+	Proxied  *bool
+	Priority *int
 }
 
 type Domain struct {
