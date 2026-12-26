@@ -25,6 +25,9 @@ func cmdUpdateAction(ctx *cli.Context) error {
 	register := flagRegister.Get(ctx)
 	var domain = flagDomain.Get(ctx)
 	var ipType = flagIpType.Get(ctx)
+	if ipType != "ipv4" && ipType != "ipv6" {
+		return fmt.Errorf("无效的 ip 类型: %s (可选: ipv4/ipv6)", ipType)
+	}
 	var ip = getLocalIP(ipType)
 	if ip == "" {
 		return errors.New("无法获取ip")

@@ -55,7 +55,7 @@ type CreateParams struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"`
 	Proxied bool   `json:"proxied"`
-	TTL     int    `json:"ttl"`
+	TTL     int    `json:"ttl,omitempty"`
 }
 
 type UpdateParams struct {
@@ -65,7 +65,7 @@ type UpdateParams struct {
 	Name     string `json:"name"`
 	Proxied  bool   `json:"proxied"`
 	Type     string `json:"type"`
-	TTL      int    `json:"ttl"`
+	TTL      int    `json:"ttl,omitempty"`
 }
 
 type Zone struct {
@@ -225,5 +225,11 @@ func (api *_API) Delete(zone string, recordID string) error {
 	var u = fmt.Sprintf("/zones/%s/dns_records/%s", zone, recordID)
 	var m = make(map[string]any)
 	e := api.post(u, http.MethodDelete, nil, &m)
-	return e
+	if e != nil {
+		return e
+	}
+	if m["success"] == true {
+		return nil
+	}
+	return fmt.Errorf("%v", m)
 }

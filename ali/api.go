@@ -140,7 +140,10 @@ var api = _API{}
 
 func buildQueryString(m map[string]string) string {
 	var keys = make([]string, 0)
-	for k, _ := range m {
+	for k, v := range m {
+		if v == "" {
+			continue
+		}
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
@@ -175,7 +178,13 @@ func buildCanonicalHeaders(headers map[string]string) string {
 
 	var rtn = ""
 	for _, key := range keys {
-		var value = strings.TrimSpace(headers[key])
+		var value = ""
+		for k, v := range headers {
+			if strings.ToLower(k) == key {
+				value = strings.TrimSpace(v)
+				break
+			}
+		}
 		var entry = fmt.Sprintf("%s:%s\n", key, value)
 		rtn += entry
 	}
@@ -231,7 +240,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	headers["x-acs-date"] = now.UTC().Format(time.RFC3339)
 	headers["host"] = fmt.Sprintf("alidns.%s.aliyuncs.com", a.Region)
 	headers["x-acs-content-sha256"] = bodyHash
-	headers["content-type"] = "applicaton/json"
+	headers["content-type"] = "application/json"
 	log.Println("headers", headers)
 
 	var canonicalHeaders = buildCanonicalHeaders(headers)
@@ -279,7 +288,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 		return nil, errors.New(string(bs))
 	}
 	if req.Result != nil {
-		e = json.Unmarshal(res.Body, &req.Result)
+		e = json.Unmarshal(res.Body, req.Result)
 		if e != nil {
 			return nil, e
 		}
@@ -287,12 +296,16 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	return res, nil
 }
 
-func (a *_API) ListMainDomains() (*DescribeDomainsRes, error) {
+func (a *_API) ListMainDomains(page int) (*DescribeDomainsRes, error) {
+	if page <= 0 {
+		page = 1
+	}
 	domains := &DescribeDomainsRes{}
 	_, e := a.Send(&Request{
 		Action: "DescribeDomains",
 		Query: map[string]string{
-			"PageSize": "100",
+			"PageNumber": strconv.Itoa(page),
+			"PageSize":   "100",
 		},
 		Result: domains,
 	})
@@ -307,14 +320,17 @@ func (a *_API) List(req DescribeDomainRecordsReq) (*DescribeDomainRecordsRes, er
 		req.PageSize = 50
 	}
 	var rtn = &DescribeDomainRecordsRes{}
+	var query = map[string]string{
+		"DomainName": req.DomainName,
+		"PageNumber": strconv.Itoa(req.PageNumber),
+		"PageSize":   strconv.Itoa(req.PageSize),
+	}
+	if req.Type != "" {
+		query["Type"] = req.Type
+	}
 	_, e := a.Send(&Request{
 		Action: "DescribeDomainRecords",
-		Query: map[string]string{
-			"DomainName": req.DomainName,
-			"PageNumber": strconv.Itoa(req.PageNumber),
-			"PageSize":   strconv.Itoa(req.PageSize),
-			"Type":       req.Type,
-		},
+		Query:  query,
 		Result: rtn,
 	})
 	return rtn, e
@@ -328,14 +344,17 @@ func (a *_API) ListSub(req DescribeSubDomainRecordsReq) (*DescribeSubDomainRecor
 		req.PageSize = 50
 	}
 	var rtn = &DescribeSubDomainRecordsRes{}
+	var query = map[string]string{
+		"SubDomain":  req.SubDomain,
+		"PageNumber": strconv.Itoa(req.PageNumber),
+		"PageSize":   strconv.Itoa(req.PageSize),
+	}
+	if req.Type != "" {
+		query["Type"] = req.Type
+	}
 	_, e := a.Send(&Request{
 		Action: "DescribeSubDomainRecords",
-		Query: map[string]string{
-			"SubDomain":  req.SubDomain,
-			"PageNumber": strconv.Itoa(req.PageNumber),
-			"PageSize":   strconv.Itoa(req.PageSize),
-			"Type":       req.Type,
-		},
+		Query:  query,
 		Result: rtn,
 	})
 	return rtn, e
@@ -367,6 +386,9 @@ func (a *_API) Add(req AddDomainRecordReq) (*AddDomainRecordRes, error) {
 func (a *_API) Update(req UpdateDomainRecordReq) (*UpdateDomainRecordRes, error) {
 	if req.TTL <= 0 {
 		req.TTL = 600
+	}
+	if req.Priority == 0 {
+		req.Priority = 1
 	}
 	var rtn = &UpdateDomainRecordRes{}
 	_, e := a.Send(&Request{

@@ -19,6 +19,7 @@ func get(t string) (string, error) {
 	if e != nil {
 		return "", e
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return "", errors.New("net error")
 	}
@@ -35,11 +36,15 @@ func get(t string) (string, error) {
 	if !ok {
 		return "", errors.New("fetch ip failed")
 	}
-	return ip.(string), nil
+	s, ok := ip.(string)
+	if !ok {
+		return "", errors.New("invalid ip response")
+	}
+	return s, nil
 }
 
 func isEUI64(ip net.IP) bool {
-	if ip.To4() != nil {
+	if ip.To4() != nil || len(ip) < 16 {
 		return false
 	}
 	return ip[11] == 0xff && ip[12] == 0xfe

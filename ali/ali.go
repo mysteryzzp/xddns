@@ -50,8 +50,9 @@ func (da *DnsAli) ListMainDomains() ([]dns.Domain, error) {
 		return da.domains, nil
 	}
 	rtn := make([]dns.Domain, 0)
+	page := 1
 	for {
-		res, e := api.ListMainDomains()
+		res, e := api.ListMainDomains(page)
 		if e != nil {
 			return nil, e
 		}
@@ -61,9 +62,10 @@ func (da *DnsAli) ListMainDomains() ([]dns.Domain, error) {
 				Id:   v.DomainId,
 			})
 		}
-		if len(rtn) >= int(res.TotalCount) {
+		if len(res.Domains.Domain) == 0 || len(rtn) >= int(res.TotalCount) {
 			break
 		}
+		page++
 	}
 	da.domains = rtn
 	return rtn, nil
@@ -112,7 +114,7 @@ func (da *DnsAli) ListAllRecords(mainDomain string) ([]dns.Record, error) {
 			return nil, e
 		}
 		rtn = append(rtn, list...)
-		if total == int64(len(rtn)) || len(list) == 0 {
+		if len(list) == 0 || total <= int64(len(rtn)) {
 			return rtn, nil
 		}
 		page++
@@ -146,7 +148,7 @@ func (da *DnsAli) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, erro
 			rtn = append(rtn, dns.Record{
 				Id:      v.RecordId,
 				Type:    v.Type,
-				Enabled: v.Status == "Enable",
+				Enabled: v.Status == "ENABLE",
 				Value:   v.Value,
 				Domain:  fullDomain,
 			})
@@ -160,9 +162,10 @@ func (da *DnsAli) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, erro
 			return nil, e
 		}
 		rtn = append(rtn, list...)
-		if total == int64(len(rtn)) {
+		if len(list) == 0 || total <= int64(len(rtn)) {
 			return rtn, nil
 		}
+		page++
 	}
 }
 
@@ -182,6 +185,10 @@ func (da *DnsAli) AddRecord(params dns.AddRecordParams) error {
 }
 
 func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
+	info, e := da.resolve(params.Domain)
+	if e != nil {
+		return e
+	}
 	exists, e := da.QueryRecords(dns.QueryRecordParams{
 		Domain: params.Domain,
 		Type:   params.Type,
@@ -190,21 +197,33 @@ func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
 		return e
 	}
 
-	if len(exists) > 0 {
-		for _, record := range exists {
-			_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})
-			if e != nil {
-				return e
-			}
-		}
+	if len(exists) == 0 {
+		return da.AddRecord(dns.AddRecordParams{
+			Domain: params.Domain,
+			Type:   params.Type,
+			Value:  params.Value,
+			TTL:    params.TTL,
+		})
 	}
 
-	return da.AddRecord(dns.AddRecordParams{
-		Domain: params.Domain,
-		Type:   params.Type,
-		Value:  params.Value,
-		TTL:    params.TTL,
+	// 保留原记录 Id，直接更新第一条记录，删除多余的重复记录
+	_, e = api.Update(UpdateDomainRecordReq{
+		RecordId: exists[0].Id,
+		RR:       info.RR,
+		Type:     params.Type,
+		Value:    params.Value,
+		TTL:      params.TTL,
 	})
+	if e != nil {
+		return e
+	}
+	for _, record := range exists[1:] {
+		_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})
+		if e != nil {
+			return e
+		}
+	}
+	return nil
 }
 
 func (da *DnsAli) DelRecord(params dns.DelRecordParams) error {

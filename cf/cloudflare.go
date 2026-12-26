@@ -48,6 +48,22 @@ func (cf *DnsCloudFlare) resolve(domain string) (*dns.DomainResolved, error) {
 	return nil, errors.New("domain not exists")
 }
 
+// pageDone reports whether pagination should stop.
+// It prefers total_count, and falls back to comparing the current page size
+// against the requested per-page size when total_count is unavailable.
+func pageDone(pageLen int, info ResultInfo, total int, perPage int) bool {
+	if pageLen == 0 {
+		return true
+	}
+	if info.TotalCount > 0 {
+		return total >= info.TotalCount
+	}
+	if info.PerPage > 0 {
+		perPage = info.PerPage
+	}
+	return pageLen < perPage
+}
+
 func (cf *DnsCloudFlare) ListMainDomains() ([]dns.Domain, error) {
 	if cf.domains != nil {
 		return cf.domains, nil
@@ -65,7 +81,7 @@ func (cf *DnsCloudFlare) ListMainDomains() ([]dns.Domain, error) {
 				Id:   v.Id,
 			})
 		}
-		if len(res.Result) == 0 || (res.ResultInfo.TotalCount > 0 && len(rtn) >= res.ResultInfo.TotalCount) || (res.ResultInfo.TotalCount == 0 && len(rtn) >= res.ResultInfo.Count) {
+		if pageDone(len(res.Result), res.ResultInfo, len(rtn), 50) {
 			break
 		}
 		page++
@@ -102,7 +118,7 @@ func (cf *DnsCloudFlare) ListAllRecords(domain string) ([]dns.Record, error) {
 				TLT:     v.TTL,
 			})
 		}
-		if len(res.Result) == 0 || (res.ResultInfo.TotalCount > 0 && len(rtn) >= res.ResultInfo.TotalCount) || (res.ResultInfo.TotalCount == 0 && len(rtn) >= res.ResultInfo.Count) {
+		if pageDone(len(res.Result), res.ResultInfo, len(rtn), 100) {
 			break
 		}
 		page++
@@ -116,24 +132,34 @@ func (cf *DnsCloudFlare) QueryRecords(params dns.QueryRecordParams) ([]dns.Recor
 	if e != nil {
 		return nil, e
 	}
-	res, e := api.List(ApiListParams{
-		Zone: info.DomainName,
-		Type: params.Type,
-		Name: params.Domain,
-	})
-	if e != nil {
-		return nil, e
-	}
 	rtn := make([]dns.Record, 0)
-	for _, v := range res.Result {
-		rtn = append(rtn, dns.Record{
-			Id:      v.ID,
-			Domain:  v.Name,
-			Type:    string(v.Type),
-			Value:   v.Content,
-			Enabled: true,
-			Proxied: v.Proxied,
+	page := 1
+	for {
+		res, e := api.List(ApiListParams{
+			Zone:    info.DomainName,
+			Type:    params.Type,
+			Name:    params.Domain,
+			Page:    page,
+			PerPage: 100,
 		})
+		if e != nil {
+			return nil, e
+		}
+		for _, v := range res.Result {
+			rtn = append(rtn, dns.Record{
+				Id:      v.ID,
+				Domain:  v.Name,
+				Type:    string(v.Type),
+				Value:   v.Content,
+				Enabled: true,
+				Proxied: v.Proxied,
+				TLT:     v.TTL,
+			})
+		}
+		if pageDone(len(res.Result), res.ResultInfo, len(rtn), 100) {
+			break
+		}
+		page++
 	}
 	return rtn, nil
 }
@@ -149,9 +175,7 @@ func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
 		Content: params.Value,
 		Name:    params.Domain,
 		Type:    params.Type,
-	}
-	if params.TTL > 0 {
-		args.TTL = params.TTL
+		TTL:     params.TTL,
 	}
 	e = api.Create(args)
 	return e
@@ -173,31 +197,25 @@ func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 		return e
 	}
 	if len(exist) == 0 {
-		args := dns.AddRecordParams{
+		return cf.AddRecord(dns.AddRecordParams{
 			Domain: params.Domain,
 			Type:   params.Type,
 			Value:  params.Value,
 			TTL:    params.TTL,
-		}
-		if params.TTL > 0 {
-			args.TTL = params.TTL
-		}
-		return cf.AddRecord(args)
-	} else {
-		first := exist[0]
-		args := UpdateParams{
-			Zone:     info.DomainName,
-			RecordID: first.Id,
-			Type:     params.Type,
-			Content:  params.Value,
-			TTL:      params.TTL,
-		}
-		if params.TTL > 0 {
-			args.TTL = params.TTL
-		}
-		e = api.Update(args)
-		return e
+		})
 	}
+	first := exist[0]
+	args := UpdateParams{
+		Zone:     info.DomainName,
+		RecordID: first.Id,
+		Name:     params.Domain,
+		Type:     params.Type,
+		Content:  params.Value,
+		Proxied:  first.Proxied,
+		TTL:      params.TTL,
+	}
+	e = api.Update(args)
+	return e
 }
 
 func (cf *DnsCloudFlare) DelRecord(params dns.DelRecordParams) error {

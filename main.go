@@ -132,18 +132,26 @@ func obtainClient(register string, fullDomain string) (dns.IDns, error) {
 		return nil, errors.New("未配置 ali 或 cloudflare")
 	}
 	var clients = []dns.IDns{_cloudflareClient, _aliClient}
+	var errs []error
+	var listed bool
 	for _, client := range clients {
-		if client != nil {
-			all, e := client.ListMainDomains()
-			if e != nil {
-				return nil, e
-			}
-			for _, v := range all {
-				if matchDomain(fullDomain, v.Name) {
-					return client, nil
-				}
+		if client == nil {
+			continue
+		}
+		all, e := client.ListMainDomains()
+		if e != nil {
+			errs = append(errs, e)
+			continue
+		}
+		listed = true
+		for _, v := range all {
+			if matchDomain(fullDomain, v.Name) {
+				return client, nil
 			}
 		}
+	}
+	if !listed && len(errs) > 0 {
+		return nil, errors.Join(errs...)
 	}
 	return nil, errors.New("找不到域名")
 }
