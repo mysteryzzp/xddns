@@ -102,6 +102,12 @@ func matchDomain(fullDomain, mainDomain string) bool {
 	return fullDomain == mainDomain || strings.HasSuffix(fullDomain, "."+mainDomain)
 }
 
+func initConfig(ctx *cli.Context) error {
+	configFile := ctx.String("config")
+	log.Println("configFile", configFile)
+	return config.Init(configFile)
+}
+
 func obtainClient(register string, fullDomain string) (dns.IDns, error) {
 	if config.Config == nil {
 		return nil, errors.New("配置未初始化")
@@ -194,21 +200,10 @@ func main() {
 			cmdDump,
 			cmdIP,
 		},
-		Before: func(ctx *cli.Context) error {
-			var actionName = ctx.Args().First()
-			if actionName != "ip" && actionName != "" {
-				configFile := ctx.String("config")
-				log.Println("configFile", configFile)
-				return config.Init(configFile)
-			}
-			return nil
-		},
 	}
-	e := app.Run(os.Args)
-	if e == nil {
-		fmt.Println("execute success")
-	} else {
-		fmt.Println(e)
+	if err := app.Run(os.Args); err != nil {
+		fmt.Println(err)
 		os.Exit(1)
 	}
+	fmt.Println("execute success")
 }

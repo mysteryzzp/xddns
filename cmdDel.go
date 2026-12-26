@@ -12,6 +12,9 @@ func cmdDelAction(ctx *cli.Context) error {
 	register := flagRegister.Get(ctx)
 	domain := flagDomain.Get(ctx)
 	t := flagRecordType.Get(ctx)
+	if err := initConfig(ctx); err != nil {
+		return err
+	}
 	fmt.Println("delAction", domain, t)
 	client, e := obtainClient(register, domain)
 	if e != nil {

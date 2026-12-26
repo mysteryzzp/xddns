@@ -15,30 +15,30 @@ func get(t string) (string, error) {
 	client := http.Client{
 		Timeout: time.Second * 5,
 	}
-	resp, e := client.Get(fmt.Sprintf("https://%s.jsonip.com", t))
-	if e != nil {
-		return "", e
+	url := fmt.Sprintf("https://%s.jsonip.com", t)
+	resp, err := client.Get(url)
+	if err != nil {
+		return "", fmt.Errorf("request %s: %w", url, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return "", errors.New("net error")
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("request %s: unexpected status %s", url, resp.Status)
 	}
-	bs, e := io.ReadAll(resp.Body)
-	if e != nil {
-		return "", e
+	bs, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("read %s response: %w", url, err)
 	}
-	var m = make(map[string]any)
-	e = json.Unmarshal(bs, &m)
-	if e != nil {
-		return "", e
+	var m map[string]any
+	if err := json.Unmarshal(bs, &m); err != nil {
+		return "", fmt.Errorf("decode %s response: %w", url, err)
 	}
-	var ip, ok = m["ip"]
+	ip, ok := m["ip"]
 	if !ok {
-		return "", errors.New("fetch ip failed")
+		return "", fmt.Errorf("decode %s response: missing ip field", url)
 	}
 	s, ok := ip.(string)
 	if !ok {
-		return "", errors.New("invalid ip response")
+		return "", fmt.Errorf("decode %s response: unexpected ip type %T", url, ip)
 	}
 	return s, nil
 }
@@ -57,19 +57,20 @@ func GetExternalIpv4() (string, error) {
 // 获取本机的公网ipv6地址。优先获取eui64格式地址。
 // 如果本机没有公网地址，则会返回实际访问外网使用的ipv6地址(一般是上级路由公网地址),同时返回一个error
 func GetExternalIpv6() (string, error) {
-	remoteIP, e := get("ipv6")
+	remoteIP, err := get("ipv6")
 	log.Println("jsonip", remoteIP)
-	if e != nil {
-		return "", e
+	if err != nil {
+		return "", fmt.Errorf("get ipv6 from jsonip: %w", err)
 	}
-	interfaces, e := net.Interfaces()
-	if e != nil {
-		return "", e
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return "", fmt.Errorf("list network interfaces: %w", err)
 	}
 	var ips = make([]*net.IPNet, 0)
 	for _, inter := range interfaces {
-		addrs, e := inter.Addrs()
-		if e != nil {
+		addrs, err := inter.Addrs()
+		if err != nil {
+			log.Printf("get addresses for interface %s: %v", inter.Name, err)
 			continue
 		}
 		for _, addr := range addrs {
@@ -105,6 +106,6 @@ func GetExternalIpv6() (string, error) {
 	if found != "" {
 		return found, nil
 	} else {
-		return remoteIP, errors.New("no global unicast ipv6")
+		return remoteIP, errors.New("no global unicast ipv6 found")
 	}
 }

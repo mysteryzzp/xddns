@@ -3,14 +3,42 @@ package cf
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
+
+type apiErrorItem struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type apiResult struct {
+	Success bool           `json:"success"`
+	Errors  []apiErrorItem `json:"errors"`
+}
+
+func (r apiResult) err(action string) error {
+	if r.Success {
+		return nil
+	}
+	if len(r.Errors) == 0 {
+		return fmt.Errorf("cloudflare %s failed: no error detail returned", action)
+	}
+	msgs := make([]string, 0, len(r.Errors))
+	for _, item := range r.Errors {
+		if item.Message == "" {
+			msgs = append(msgs, fmt.Sprintf("code=%d", item.Code))
+			continue
+		}
+		msgs = append(msgs, fmt.Sprintf("%s (code=%d)", item.Message, item.Code))
+	}
+	return fmt.Errorf("cloudflare %s failed: %s", action, strings.Join(msgs, "; "))
+}
 
 var _CF_API = "https://api.cloudflare.com/client/v4"
 
@@ -87,75 +115,75 @@ func (api *_API) get(p string, params map[string]string, result any) error {
 			requestUrl = requestUrl + url.QueryEscape(k) + "=" + url.QueryEscape(v) + "&"
 		}
 	}
-	req, e := http.NewRequest(http.MethodGet, requestUrl, nil)
-	if e != nil {
-		return e
+	req, err := http.NewRequest(http.MethodGet, requestUrl, nil)
+	if err != nil {
+		return fmt.Errorf("create cloudflare GET request %s: %w", p, err)
 	}
 	req.Method = http.MethodGet
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
 	log.Println("cloudflare.get", requestUrl)
-	resp, e := http.DefaultClient.Do(req)
-	if e != nil {
-		log.Println(e)
-		return e
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("send cloudflare GET request %s: %w", p, err)
 	}
 	defer resp.Body.Close()
-	data, e := io.ReadAll(resp.Body)
-	if e != nil {
-		log.Println(e)
-		return e
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("read cloudflare GET %s response: %w", p, err)
 	}
 
 	log.Println(resp.StatusCode, resp.Status)
 	log.Println(string(data))
-	if resp.StatusCode != 200 {
-		return errors.New(string(data))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("cloudflare GET %s failed: HTTP %d: %s", p, resp.StatusCode, strings.TrimSpace(string(data)))
 	}
-	e = json.Unmarshal(data, result)
-	return e
+	if err := json.Unmarshal(data, result); err != nil {
+		return fmt.Errorf("decode cloudflare GET %s response: %w", p, err)
+	}
+	return nil
 }
 
 func (api *_API) post(p string, method string, body any, result any) error {
-	var url = fmt.Sprintf("%s%s", _CF_API, p)
+	var requestUrl = fmt.Sprintf("%s%s", _CF_API, p)
 	var data []byte
-	var e error
+	var err error
 	if body != nil {
-		data, e = json.Marshal(body)
-		if e != nil {
-			return e
+		data, err = json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("marshal cloudflare %s %s request: %w", method, p, err)
 		}
 	}
 	var ioBody io.Reader
 	if data != nil {
 		ioBody = bytes.NewReader(data)
 	}
-	req, e := http.NewRequest(method, url, ioBody)
-	if e != nil {
-		return e
+	req, err := http.NewRequest(method, requestUrl, ioBody)
+	if err != nil {
+		return fmt.Errorf("create cloudflare %s %s request: %w", method, p, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
-	log.Println("cloudflare.post", url)
-	resp, e := http.DefaultClient.Do(req)
-	if e != nil {
-		log.Println(e)
-		return e
+	log.Println("cloudflare.post", requestUrl)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("send cloudflare %s %s request: %w", method, p, err)
 	}
 	defer resp.Body.Close()
-	data, e = io.ReadAll(resp.Body)
-	if e != nil {
-		log.Println(e)
-		return e
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("read cloudflare %s %s response: %w", method, p, err)
 	}
 
 	log.Println(resp.StatusCode, resp.Status)
-	log.Println(string(data))
-	if resp.StatusCode != 200 {
-		return errors.New(string(data))
+	log.Println(string(bodyBytes))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("cloudflare %s %s failed: HTTP %d: %s", method, p, resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
 	}
-	e = json.Unmarshal(data, result)
-	return e
+	if err := json.Unmarshal(bodyBytes, result); err != nil {
+		return fmt.Errorf("decode cloudflare %s %s response: %w", method, p, err)
+	}
+	return nil
 }
 
 func (api *_API) ListZones(page int) (*ZonesRes, error) {
@@ -194,42 +222,28 @@ func (api *_API) List(params ApiListParams) (*ApiListRes, error) {
 
 func (api *_API) Create(params CreateParams) error {
 	var u = fmt.Sprintf("/zones/%s/dns_records", params.Zone)
-	var m = make(map[string]any)
-	e := api.post(u, http.MethodPost, params, &m)
-	if e != nil {
-		return e
+	var result apiResult
+	if err := api.post(u, http.MethodPost, params, &result); err != nil {
+		return fmt.Errorf("cloudflare create record %s: %w", params.Name, err)
 	}
-	if m["success"] == true {
-		return nil
-	} else {
-		return fmt.Errorf("%v", m)
-	}
+	return result.err("create record " + params.Name)
 }
 
 func (api *_API) Update(params UpdateParams) error {
 	log.Println("cf.Update", params)
 	var u = fmt.Sprintf("/zones/%s/dns_records/%s", params.Zone, params.RecordID)
-	var m = make(map[string]any)
-	e := api.post(u, http.MethodPatch, params, &m)
-	if e != nil {
-		return e
+	var result apiResult
+	if err := api.post(u, http.MethodPatch, params, &result); err != nil {
+		return fmt.Errorf("cloudflare update record %s: %w", params.RecordID, err)
 	}
-	if m["success"] == true {
-		return nil
-	} else {
-		return fmt.Errorf("%v", m)
-	}
+	return result.err("update record " + params.RecordID)
 }
 
 func (api *_API) Delete(zone string, recordID string) error {
 	var u = fmt.Sprintf("/zones/%s/dns_records/%s", zone, recordID)
-	var m = make(map[string]any)
-	e := api.post(u, http.MethodDelete, nil, &m)
-	if e != nil {
-		return e
+	var result apiResult
+	if err := api.post(u, http.MethodDelete, nil, &result); err != nil {
+		return fmt.Errorf("cloudflare delete record %s: %w", recordID, err)
 	}
-	if m["success"] == true {
-		return nil
-	}
-	return fmt.Errorf("%v", m)
+	return result.err("delete record " + recordID)
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/mysteryzzp/xddns/dns"
@@ -28,9 +27,12 @@ func cmdUpdateAction(ctx *cli.Context) error {
 	if ipType != "ipv4" && ipType != "ipv6" {
 		return fmt.Errorf("无效的 ip 类型: %s (可选: ipv4/ipv6)", ipType)
 	}
-	var ip = getLocalIP(ipType)
-	if ip == "" {
-		return errors.New("无法获取ip")
+	if err := initConfig(ctx); err != nil {
+		return err
+	}
+	ip, err := getLocalIP(ipType)
+	if err != nil {
+		return err
 	}
 	fmt.Println("updateAction", domain, ipType, ip)
 	var recordType = ""
@@ -50,20 +52,26 @@ func cmdUpdateAction(ctx *cli.Context) error {
 	})
 }
 
-func getLocalIP(ipType string) string {
-	retryTimes := 0
-	for retryTimes < 3 {
-		retryTimes++
-		var ip string
-		var e error
+func getLocalIP(ipType string) (string, error) {
+	const maxRetries = 3
+	var lastErr error
+	for retryTimes := 0; retryTimes < maxRetries; retryTimes++ {
+		var (
+			ip  string
+			err error
+		)
 		if ipType == "ipv4" {
-			ip, e = tools.GetExternalIpv4()
+			ip, err = tools.GetExternalIpv4()
 		} else {
-			ip, e = tools.GetExternalIpv6()
+			ip, err = tools.GetExternalIpv6()
 		}
-		if e == nil && ip != "" {
-			return ip
+		if err == nil && ip != "" {
+			return ip, nil
 		}
+		if err == nil {
+			err = fmt.Errorf("%s 返回了空的 ip", ipType)
+		}
+		lastErr = err
 	}
-	return ""
+	return "", fmt.Errorf("获取 %s 失败: %w", ipType, lastErr)
 }

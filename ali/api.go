@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -36,6 +35,27 @@ type Response struct {
 	HttpCode int
 	Headers  http.Header
 	Body     []byte
+}
+
+type errorResponse struct {
+	Code      string
+	Message   string
+	RequestId string
+}
+
+func newAPIError(action string, statusCode int, body []byte) error {
+	var detail errorResponse
+	if err := json.Unmarshal(body, &detail); err == nil && detail.Message != "" {
+		msg := detail.Message
+		if detail.Code != "" {
+			msg = detail.Code + ": " + msg
+		}
+		if detail.RequestId != "" {
+			msg += " (requestId=" + detail.RequestId + ")"
+		}
+		return fmt.Errorf("ali %s failed: HTTP %d: %s", action, statusCode, msg)
+	}
+	return fmt.Errorf("ali %s failed: HTTP %d: %s", action, statusCode, strings.TrimSpace(string(body)))
 }
 
 type DescribeDomainRecordsReq struct {
@@ -260,8 +280,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 
 	r, e := http.NewRequest(req.Method, u, bytes.NewReader(req.Body))
 	if e != nil {
-		log.Println(e)
-		return nil, e
+		return nil, fmt.Errorf("create ali %s request: %w", req.Action, e)
 	}
 
 	for k, v := range headers {
@@ -269,28 +288,27 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	}
 	hres, e := http.DefaultClient.Do(r)
 	if e != nil {
-		log.Println(e)
-		return nil, e
+		return nil, fmt.Errorf("send ali %s request: %w", req.Action, e)
 	}
+	defer hres.Body.Close()
 
-	res := &Response{}
-	res.HttpCode = hres.StatusCode
-	res.Headers = hres.Header
+	res := &Response{
+		HttpCode: hres.StatusCode,
+		Headers:  hres.Header,
+	}
 	bs, e := io.ReadAll(hres.Body)
 	if e != nil {
-		log.Println(e)
-		return res, e
+		return nil, fmt.Errorf("read ali %s response: %w", req.Action, e)
 	}
 	res.Body = bs
 	log.Println(hres.StatusCode, hres.Status)
 	log.Println(string(bs))
-	if hres.StatusCode != 200 {
-		return nil, errors.New(string(bs))
+	if hres.StatusCode != http.StatusOK {
+		return nil, newAPIError(req.Action, hres.StatusCode, bs)
 	}
 	if req.Result != nil {
-		e = json.Unmarshal(res.Body, req.Result)
-		if e != nil {
-			return nil, e
+		if e := json.Unmarshal(res.Body, req.Result); e != nil {
+			return nil, fmt.Errorf("decode ali %s response: %w", req.Action, e)
 		}
 	}
 	return res, nil

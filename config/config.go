@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -51,12 +52,14 @@ func findConfigFile(file string) string {
 func Init(file string) error {
 	file = findConfigFile(file)
 	Config = &appConfig{}
-	r, e := os.OpenFile(file, os.O_RDONLY, os.ModePerm)
-	if e != nil {
-		return e
+	f, err := os.Open(file)
+	if err != nil {
+		return fmt.Errorf("open config %s: %w", file, err)
 	}
-	e = yaml.NewDecoder(r).Decode(Config)
-	r.Close()
+	defer f.Close()
+	if err := yaml.NewDecoder(f).Decode(Config); err != nil {
+		return fmt.Errorf("decode config %s: %w", file, err)
+	}
 	log.Printf("config loaded from %s (ali=%v, cloudflare=%v)", file, Config.Ali.KeyId != "", Config.CloudFlare.Token != "")
-	return e
+	return nil
 }

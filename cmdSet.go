@@ -18,6 +18,9 @@ func cmdSetAction(ctx *cli.Context) error {
 	if t == "" {
 		return errors.New("need param --type")
 	}
+	if err := initConfig(ctx); err != nil {
+		return err
+	}
 	fmt.Println("actionSet", domain, t, value)
 	client, e := obtainClient(register, domain)
 	if e != nil {

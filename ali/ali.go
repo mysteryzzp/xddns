@@ -1,7 +1,7 @@
 package ali
 
 import (
-	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/mysteryzzp/xddns/config"
@@ -42,7 +42,7 @@ func (da *DnsAli) resolve(domain string) (*dns.DomainResolved, error) {
 			}, nil
 		}
 	}
-	return nil, errors.New("not exist")
+	return nil, fmt.Errorf("ali domain %q not found", domain)
 }
 
 func (da *DnsAli) ListMainDomains() ([]dns.Domain, error) {
@@ -54,7 +54,7 @@ func (da *DnsAli) ListMainDomains() ([]dns.Domain, error) {
 	for {
 		res, e := api.ListMainDomains(page)
 		if e != nil {
-			return nil, e
+			return nil, fmt.Errorf("ali list domains (page %d): %w", page, e)
 		}
 		for _, v := range res.Domains.Domain {
 			rtn = append(rtn, dns.Domain{
@@ -85,7 +85,7 @@ func (da *DnsAli) ListAllRecords(mainDomain string) ([]dns.Record, error) {
 			PageSize:   50,
 		})
 		if e != nil {
-			return 0, nil, e
+			return 0, nil, fmt.Errorf("ali list records for %s (page %d): %w", info.DomainName, page, e)
 		}
 		rtn := make([]dns.Record, 0)
 		for _, v := range res.DomainRecords.Record {
@@ -135,7 +135,7 @@ func (da *DnsAli) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, erro
 			Type:       params.Type,
 		})
 		if e != nil {
-			return 0, nil, e
+			return 0, nil, fmt.Errorf("ali query records for %s (page %d): %w", params.Domain, page, e)
 		}
 		rtn := make([]dns.Record, 0)
 		for _, v := range res.DomainRecords.Record {
@@ -181,7 +181,10 @@ func (da *DnsAli) AddRecord(params dns.AddRecordParams) error {
 		Value:      params.Value,
 		TTL:        params.TTL,
 	})
-	return e
+	if e != nil {
+		return fmt.Errorf("ali add record %s (type %s): %w", params.Domain, params.Type, e)
+	}
+	return nil
 }
 
 func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
@@ -215,12 +218,12 @@ func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
 		TTL:      params.TTL,
 	})
 	if e != nil {
-		return e
+		return fmt.Errorf("ali update record %s (id %s): %w", params.Domain, exists[0].Id, e)
 	}
 	for _, record := range exists[1:] {
 		_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})
 		if e != nil {
-			return e
+			return fmt.Errorf("ali delete duplicate record %s (id %s): %w", params.Domain, record.Id, e)
 		}
 	}
 	return nil
@@ -240,7 +243,7 @@ func (da *DnsAli) DelRecord(params dns.DelRecordParams) error {
 	for _, record := range exists {
 		_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})
 		if e != nil {
-			return e
+			return fmt.Errorf("ali delete record %s (id %s): %w", params.Domain, record.Id, e)
 		}
 	}
 	return nil

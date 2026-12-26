@@ -10,6 +10,9 @@ import (
 func cmdDumpAction(ctx *cli.Context) error {
 	register := flagRegister.Get(ctx)
 	domain := flagDomain.Get(ctx)
+	if err := initConfig(ctx); err != nil {
+		return err
+	}
 	client, e := obtainClient(register, domain)
 	if e != nil {
 		return e
