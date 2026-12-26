@@ -11,6 +11,7 @@ import (
 	"github.com/mysteryzzp/xddns/cf"
 	"github.com/mysteryzzp/xddns/config"
 	"github.com/mysteryzzp/xddns/dns"
+	"github.com/mysteryzzp/xddns/logger"
 
 	"github.com/urfave/cli/v2"
 )
@@ -104,7 +105,7 @@ func matchDomain(fullDomain, mainDomain string) bool {
 
 func initConfig(ctx *cli.Context) error {
 	configFile := ctx.String("config")
-	log.Println("configFile", configFile)
+	logger.Debugf("config file=%s", configFile)
 	return config.Init(configFile)
 }
 
@@ -191,7 +192,11 @@ func main() {
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 	app := &cli.App{
 		Usage: "操作阿里dns解析记录",
-		Flags: []cli.Flag{flagConfig},
+		Flags: []cli.Flag{flagConfig, flagDebug},
+		Before: func(ctx *cli.Context) error {
+			logger.SetDebug(ctx.Bool("debug"))
+			return nil
+		},
 		Commands: []*cli.Command{
 			cmdAdd,
 			cmdSet,

@@ -2,10 +2,10 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 
+	"github.com/mysteryzzp/xddns/logger"
 	"gopkg.in/yaml.v3"
 )
 
@@ -60,6 +60,6 @@ func Init(file string) error {
 	if err := yaml.NewDecoder(f).Decode(Config); err != nil {
 		return fmt.Errorf("decode config %s: %w", file, err)
 	}
-	log.Printf("config loaded from %s (ali=%v, cloudflare=%v)", file, Config.Ali.KeyId != "", Config.CloudFlare.Token != "")
+	logger.Debugf("config loaded from %s (ali=%v, cloudflare=%v)", file, Config.Ali.KeyId != "", Config.CloudFlare.Token != "")
 	return nil
 }

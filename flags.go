@@ -37,6 +37,11 @@ var flagTTL = &cli.IntFlag{
 	Required: false,
 }
 
+var flagDebug = &cli.BoolFlag{
+	Name:  "debug",
+	Usage: "输出调试日志（包含 API 请求信息，不包含密钥和签名）",
+}
+
 var flagAll = &cli.BoolFlag{
 	Name:  "all",
 	Usage: "删除该域名下所有类型的记录（危险，与 --type 互斥）",

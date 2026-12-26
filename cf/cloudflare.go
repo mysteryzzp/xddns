@@ -3,11 +3,11 @@ package cf
 import (
 	"context"
 	"fmt"
-	"log"
 	"strings"
 
 	"github.com/mysteryzzp/xddns/config"
 	"github.com/mysteryzzp/xddns/dns"
+	"github.com/mysteryzzp/xddns/logger"
 )
 
 type DnsCloudFlare struct {
@@ -91,7 +91,7 @@ func (cf *DnsCloudFlare) ListMainDomains() ([]dns.Domain, error) {
 }
 
 func (cf *DnsCloudFlare) ListAllRecords(domain string) ([]dns.Record, error) {
-	log.Println("cf.ListAllRecords", domain)
+	logger.Debugf("cf.ListAllRecords domain=%s", domain)
 	info, e := cf.resolve(domain)
 	if e != nil {
 		return nil, fmt.Errorf("cloudflare list all records for %s: %w", domain, e)
@@ -127,7 +127,7 @@ func (cf *DnsCloudFlare) ListAllRecords(domain string) ([]dns.Record, error) {
 }
 
 func (cf *DnsCloudFlare) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, error) {
-	log.Println("cf.QueryRecords", params)
+	logger.Debugf("cf.QueryRecords domain=%s type=%s", params.Domain, params.Type)
 	info, e := cf.resolve(params.Domain)
 	if e != nil {
 		return nil, fmt.Errorf("cloudflare query records for %s: %w", params.Domain, e)
@@ -178,7 +178,7 @@ func validateCFTTL(ttl int, proxied bool) error {
 }
 
 func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
-	log.Println("cf.AddRecord", params)
+	logger.Debugf("cf.AddRecord domain=%s type=%s", params.Domain, params.Type)
 	if params.Enabled != nil && !*params.Enabled {
 		return fmt.Errorf("cloudflare add record %s: %w: enabled=false", params.Domain, dns.ErrUnsupportedField)
 	}
@@ -213,7 +213,7 @@ func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
 }
 
 func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
-	log.Println("cf.EditRecord", params)
+	logger.Debugf("cf.EditRecord domain=%s type=%s", params.Domain, params.Type)
 	if params.Enabled != nil && !*params.Enabled {
 		return fmt.Errorf("cloudflare edit record %s: %w: enabled=false", params.Domain, dns.ErrUnsupportedField)
 	}
@@ -273,7 +273,7 @@ func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 }
 
 func (cf *DnsCloudFlare) DelRecord(params dns.DelRecordParams) error {
-	log.Println("cf.DelRecord", params)
+	logger.Debugf("cf.DelRecord domain=%s type=%s", params.Domain, params.Type)
 	exist, e := cf.QueryRecords(dns.QueryRecordParams{
 		Domain: params.Domain,
 		Type:   params.Type,

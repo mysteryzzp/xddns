@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mysteryzzp/xddns/logger"
 )
 
 type _API struct {
@@ -253,7 +254,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	var queryString = buildQueryString(req.Query)
 	var bodyHash = hash(req.Body)
 	var u = fmt.Sprintf(_ALI_API_BASE, a.Region) + "/?" + queryString
-	log.Println("ali.send", u)
+	logger.Debugf("ali request action=%s method=%s url=%s", req.Action, req.Method, u)
 	var headers = map[string]string{}
 
 	var now = time.Now()
@@ -265,20 +266,12 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	headers["host"] = fmt.Sprintf("alidns.%s.aliyuncs.com", a.Region)
 	headers["x-acs-content-sha256"] = bodyHash
 	headers["content-type"] = "application/json"
-	log.Println("headers", headers)
 
 	var canonicalHeaders = buildCanonicalHeaders(headers)
 	var signedHeaders = buildCanonicalSignedHeaders(headers)
 	var canonicalRequest = buildCanonicalRequest(req.Method, queryString, canonicalHeaders, signedHeaders, bodyHash)
 	var signature = buildSignature(a.AccessSecretKey, canonicalRequest)
 	var auth = buildAuth(a.AccessSecretId, signedHeaders, signature)
-
-	log.Println("signing----------")
-	log.Println("canonicalHeaders", canonicalHeaders)
-	log.Println("signedHeaders", signedHeaders)
-	log.Println("canonicalRequest", canonicalRequest)
-	log.Println("signature", signature)
-	log.Println("auth", auth)
 
 	headers["Authorization"] = auth
 
@@ -305,8 +298,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 		return nil, fmt.Errorf("read ali %s response: %w", req.Action, e)
 	}
 	res.Body = bs
-	log.Println(hres.StatusCode, hres.Status)
-	log.Println(string(bs))
+	logger.Debugf("ali response action=%s status=%s body=%s", req.Action, hres.Status, string(bs))
 	if hres.StatusCode != http.StatusOK {
 		return nil, newAPIError(req.Action, hres.StatusCode, bs)
 	}

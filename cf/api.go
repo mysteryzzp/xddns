@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mysteryzzp/xddns/logger"
 )
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
@@ -125,7 +126,7 @@ func (api *_API) get(p string, params map[string]string, result any) error {
 	req.Method = http.MethodGet
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
-	log.Println("cloudflare.get", requestUrl)
+	logger.Debugf("cloudflare request method=GET url=%s", requestUrl)
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("send cloudflare GET request %s: %w", p, err)
@@ -136,8 +137,7 @@ func (api *_API) get(p string, params map[string]string, result any) error {
 		return fmt.Errorf("read cloudflare GET %s response: %w", p, err)
 	}
 
-	log.Println(resp.StatusCode, resp.Status)
-	log.Println(string(data))
+	logger.Debugf("cloudflare response method=GET url=%s status=%s body=%s", p, resp.Status, string(data))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("cloudflare GET %s failed: HTTP %d: %s", p, resp.StatusCode, strings.TrimSpace(string(data)))
 	}
@@ -167,7 +167,7 @@ func (api *_API) post(p string, method string, body any, result any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
-	log.Println("cloudflare.post", requestUrl)
+	logger.Debugf("cloudflare request method=%s url=%s", method, requestUrl)
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("send cloudflare %s %s request: %w", method, p, err)
@@ -178,8 +178,7 @@ func (api *_API) post(p string, method string, body any, result any) error {
 		return fmt.Errorf("read cloudflare %s %s response: %w", method, p, err)
 	}
 
-	log.Println(resp.StatusCode, resp.Status)
-	log.Println(string(bodyBytes))
+	logger.Debugf("cloudflare response method=%s url=%s status=%s body=%s", method, p, resp.Status, string(bodyBytes))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("cloudflare %s %s failed: HTTP %d: %s", method, p, resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
 	}
@@ -233,7 +232,7 @@ func (api *_API) Create(params CreateParams) error {
 }
 
 func (api *_API) Update(params UpdateParams) error {
-	log.Println("cf.Update", params)
+	logger.Debugf("cf.Update zone=%s recordId=%s name=%s type=%s", params.Zone, params.RecordID, params.Name, params.Type)
 	var u = fmt.Sprintf("/zones/%s/dns_records/%s", params.Zone, params.RecordID)
 	var result apiResult
 	if err := api.post(u, http.MethodPatch, params, &result); err != nil {

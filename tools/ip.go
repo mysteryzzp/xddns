@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/mysteryzzp/xddns/logger"
 )
 
 func get(t string) (string, error) {
@@ -58,7 +60,7 @@ func GetExternalIpv4() (string, error) {
 // 如果本机没有公网地址，则会返回实际访问外网使用的ipv6地址(一般是上级路由公网地址),同时返回一个error
 func GetExternalIpv6() (string, error) {
 	remoteIP, err := get("ipv6")
-	log.Println("jsonip", remoteIP)
+	logger.Debugf("jsonip remoteIP=%s", remoteIP)
 	if err != nil {
 		return "", fmt.Errorf("get ipv6 from jsonip: %w", err)
 	}
@@ -85,15 +87,15 @@ func GetExternalIpv6() (string, error) {
 			}
 		}
 	}
-	log.Println("所有公网全球单播ipv6数量", len(ips))
+	logger.Debugf("global unicast ipv6 count=%d", len(ips))
 	for _, v := range ips {
-		log.Println(v)
+		logger.Debugf("interface ipv6=%s", v)
 	}
 	var found string
 	if len(ips) > 0 {
 		for _, ip := range ips {
 			if isEUI64(ip.IP) {
-				log.Println("找到eui64格式ip")
+				logger.Debugf("found eui64 ipv6=%s", ip.IP.String())
 				found = ip.IP.String()
 				break
 			}
@@ -102,7 +104,7 @@ func GetExternalIpv6() (string, error) {
 			found = ips[0].IP.String()
 		}
 	}
-	log.Println("found", found)
+	logger.Debugf("found ipv6=%s", found)
 	if found != "" {
 		return found, nil
 	} else {
