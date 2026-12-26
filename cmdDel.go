@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/mysteryzzp/xddns/dns"
@@ -12,6 +13,13 @@ func cmdDelAction(ctx *cli.Context) error {
 	register := flagRegister.Get(ctx)
 	domain := flagDomain.Get(ctx)
 	t := flagRecordType.Get(ctx)
+	all := flagAll.Get(ctx)
+	if t == "" && !all {
+		return errors.New("need param --type (or use --all to delete all record types)")
+	}
+	if t != "" && all {
+		return errors.New("--type and --all cannot be used together")
+	}
 	if err := initConfig(ctx); err != nil {
 		return err
 	}
@@ -32,6 +40,7 @@ var cmdDel = &cli.Command{
 	Flags: []cli.Flag{
 		flagDomain,
 		flagRecordType,
+		flagAll,
 		flagRegister,
 	},
 	Action: cmdDelAction,

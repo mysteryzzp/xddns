@@ -75,6 +75,16 @@ func TestCloudFlareEditRecordPreservesAndUpdatesFields(t *testing.T) {
 		t.Fatalf("unexpected record: %+v", records)
 	}
 
+	// 值未变化时不调用更新接口
+	if err := client.EditRecord(dns.EditRecordParams{
+		Domain: "www.example.com", Type: "A", Value: "1.2.3.4",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if patchCount != 0 {
+		t.Fatalf("expected no patch call, got %d", patchCount)
+	}
+
 	// 未传 TTL/Proxied 时保留原值
 	if err := client.EditRecord(dns.EditRecordParams{
 		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",

@@ -254,6 +254,9 @@ func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 	if err := validateCFTTL(ttl, proxied); err != nil {
 		return fmt.Errorf("cloudflare edit record %s: %w", params.Domain, err)
 	}
+	if first.Value == params.Value && first.Proxied == proxied && first.TTL == ttl {
+		return nil
+	}
 	args := UpdateParams{
 		Zone:     info.DomainName,
 		RecordID: first.Id,

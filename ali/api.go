@@ -25,6 +25,8 @@ type _API struct {
 
 var _ALI_API_BASE = "https://alidns.%s.aliyuncs.com"
 
+var httpClient = &http.Client{Timeout: 15 * time.Second}
+
 type Request struct {
 	Method string
 	Action string
@@ -288,7 +290,7 @@ func (a *_API) Send(req *Request) (*Response, error) {
 	for k, v := range headers {
 		r.Header.Set(k, v)
 	}
-	hres, e := http.DefaultClient.Do(r)
+	hres, e := httpClient.Do(r)
 	if e != nil {
 		return nil, fmt.Errorf("send ali %s request: %w", req.Action, e)
 	}

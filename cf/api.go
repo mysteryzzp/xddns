@@ -10,7 +10,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
+
+var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 type apiErrorItem struct {
 	Code    int    `json:"code"`
@@ -123,7 +126,7 @@ func (api *_API) get(p string, params map[string]string, result any) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
 	log.Println("cloudflare.get", requestUrl)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("send cloudflare GET request %s: %w", p, err)
 	}
@@ -165,7 +168,7 @@ func (api *_API) post(p string, method string, body any, result any) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+api.Token)
 	log.Println("cloudflare.post", requestUrl)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("send cloudflare %s %s request: %w", method, p, err)
 	}

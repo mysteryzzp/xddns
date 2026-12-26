@@ -45,7 +45,7 @@ func TestAliEditRecordPreservesTTLAndPriority(t *testing.T) {
 		case "DescribeDomains":
 			_, _ = w.Write([]byte(`{"TotalCount":1,"Domains":{"Domain":[{"DomainName":"example.com","DomainId":"d1"}]}}`))
 		case "DescribeSubDomainRecords":
-			_, _ = w.Write([]byte(`{"TotalCount":1,"DomainRecords":{"Record":[{"RecordId":"r1","Type":"A","Status":"ENABLE","Value":"1.2.3.4","TTL":120,"Priority":10,"Weight":5,"RR":"www"}]}}`))
+			_, _ = w.Write([]byte(`{"TotalCount":2,"DomainRecords":{"Record":[{"RecordId":"r1","Type":"A","Status":"ENABLE","Value":"1.2.3.4","TTL":120,"Priority":10,"Weight":5,"RR":"www"},{"RecordId":"r2","Type":"A","Status":"ENABLE","Value":"9.9.9.9","TTL":120,"Priority":10,"Weight":5,"RR":"www"}]}}`))
 		case "UpdateDomainRecord":
 			lastUpdate = q
 			_, _ = w.Write([]byte(`{"RequestId":"req","RecordId":"r1"}`))
@@ -58,11 +58,21 @@ func TestAliEditRecordPreservesTTLAndPriority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(records) != 1 || records[0].TTL != 120 || records[0].Priority != 10 || records[0].Weight != 5 {
+	if len(records) != 2 || records[0].TTL != 120 || records[0].Priority != 10 || records[0].Weight != 5 {
 		t.Fatalf("unexpected record: %+v", records)
 	}
 
-	// 未传 TTL/Priority 时保留原值
+	// 值未变化时不调用更新接口
+	if err := client.EditRecord(dns.EditRecordParams{
+		Domain: "www.example.com", Type: "A", Value: "1.2.3.4",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if lastUpdate != nil {
+		t.Fatalf("expected no update call, got %v", lastUpdate)
+	}
+
+	// 未传 TTL/Priority 时保留原值，且只更新第一条记录，不删除重复记录
 	if err := client.EditRecord(dns.EditRecordParams{
 		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",
 	}); err != nil {

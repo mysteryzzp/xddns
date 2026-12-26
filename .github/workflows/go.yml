@@ -24,6 +24,9 @@ jobs:
       with:
         go-version-file: go.mod
 
+    - name: Test
+      run: go test ./...
+
     - name: Build Linux amd64
       run: |
         go env -w GOOS=linux

@@ -255,7 +255,10 @@ func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
 	if params.Priority != nil {
 		priority = *params.Priority
 	}
-	// 保留原记录 Id，直接更新第一条记录，删除多余的重复记录
+	if current.Value == params.Value && current.TTL == ttl && current.Priority == priority {
+		return nil
+	}
+	// 只更新第一条记录，不自动删除重复记录
 	_, e = api.Update(UpdateDomainRecordReq{
 		RecordId: current.Id,
 		RR:       info.RR,
@@ -266,12 +269,6 @@ func (da *DnsAli) EditRecord(params dns.EditRecordParams) error {
 	})
 	if e != nil {
 		return fmt.Errorf("ali update record %s (id %s): %w", params.Domain, current.Id, e)
-	}
-	for _, record := range exists[1:] {
-		_, e := api.Del(DeleteDomainRecordReq{RecordId: record.Id})
-		if e != nil {
-			return fmt.Errorf("ali delete duplicate record %s (id %s): %w", params.Domain, record.Id, e)
-		}
 	}
 	return nil
 }

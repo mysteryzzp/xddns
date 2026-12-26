@@ -37,6 +37,11 @@ var flagTTL = &cli.IntFlag{
 	Required: false,
 }
 
+var flagAll = &cli.BoolFlag{
+	Name:  "all",
+	Usage: "删除该域名下所有类型的记录（危险，与 --type 互斥）",
+}
+
 var flagProxied = &cli.BoolFlag{
 	Name:  "proxied",
 	Usage: "是否开启 Cloudflare 代理（仅 Cloudflare 支持）",
