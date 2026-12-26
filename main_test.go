@@ -83,7 +83,7 @@ func TestObtainClientNoProvidersConfigured(t *testing.T) {
 	}
 }
 
-func TestObtainClientAutoDetectAndDomainMatching(t *testing.T) {
+func TestObtainClientSingleProviderNoDetect(t *testing.T) {
 	defer resetTestClients()
 	resetTestClients()
 	loadTestConfig(t, "cloudflare:\n  token: test-token\n")
@@ -97,7 +97,58 @@ func TestObtainClientAutoDetectAndDomainMatching(t *testing.T) {
 	if c, err := obtainClient("", "www.izzp.me"); err != nil || c != fakeCF {
 		t.Fatalf("expected fakeCF for www.izzp.me, got client=%v err=%v", c, err)
 	}
-	if c, err := obtainClient("", "notizzp.me"); err == nil || c != nil {
-		t.Fatalf("expected error for notizzp.me, got client=%v err=%v", c, err)
+	if c, err := obtainClient("", "notizzp.me"); err != nil || c != fakeCF {
+		t.Fatalf("expected single provider to be used without guessing, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientMultipleProvidersRequireSelection(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "ali:\n  key_id: k\n  key_secret: s\n  region: cn-shenzhen\ncloudflare:\n  token: test-token\n")
+
+	if c, err := obtainClient("", "izzp.me"); err == nil || c != nil {
+		t.Fatalf("expected error when multiple providers configured without register or domains, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("cf", "izzp.me"); err != nil || c != _cloudflareClient {
+		t.Fatalf("expected cloudflare client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("ali", "izzp.me"); err != nil || c != _aliClient {
+		t.Fatalf("expected ali client, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientMatchConfiguredDomains(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "ali:\n  key_id: k\n  key_secret: s\n  region: cn-shenzhen\n  domains:\n    - ali.example.com\ncloudflare:\n  token: test-token\n  domains:\n    - cf.example.com\n")
+
+	if c, err := obtainClient("", "www.ali.example.com"); err != nil || c != _aliClient {
+		t.Fatalf("expected ali client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "cf.example.com"); err != nil || c != _cloudflareClient {
+		t.Fatalf("expected cloudflare client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "other.com"); err == nil || c != nil {
+		t.Fatalf("expected error for unmatched domain, got client=%v err=%v", c, err)
+	}
+}
+
+func TestObtainClientDuplicateDomainRequiresRegister(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "ali:\n  key_id: k\n  key_secret: s\n  region: cn-shenzhen\n  domains:\n    - shared.com\ncloudflare:\n  token: test-token\n  domains:\n    - shared.com\n    - cf.example.com\n")
+
+	if c, err := obtainClient("", "a.shared.com"); err == nil || c != nil {
+		t.Fatalf("expected error for duplicate domain, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("ali", "a.shared.com"); err != nil || c != _aliClient {
+		t.Fatalf("expected ali client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("cf", "a.shared.com"); err != nil || c != _cloudflareClient {
+		t.Fatalf("expected cloudflare client, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "cf.example.com"); err != nil || c != _cloudflareClient {
+		t.Fatalf("expected cloudflare client for non-duplicate domain, got client=%v err=%v", c, err)
 	}
 }

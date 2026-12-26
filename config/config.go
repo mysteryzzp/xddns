@@ -9,13 +9,15 @@ import (
 )
 
 type ConfigAli struct {
-	Region    string `yaml:"region"`
-	KeyId     string `yaml:"key_id"`
-	KeySecret string `yaml:"key_secret"`
+	Region    string   `yaml:"region"`
+	KeyId     string   `yaml:"key_id"`
+	KeySecret string   `yaml:"key_secret"`
+	Domains   []string `yaml:"domains"`
 }
 
 type ConfigCloudFlare struct {
-	Token string `yaml:"token"`
+	Token   string   `yaml:"token"`
+	Domains []string `yaml:"domains"`
 }
 
 type appConfig struct {

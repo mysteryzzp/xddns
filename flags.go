@@ -39,6 +39,6 @@ var flagTTL = &cli.IntFlag{
 
 var flagRegister = &cli.StringFlag{
 	Name:     "register",
-	Usage:    "域名注册商 ali/cf。如果不传会自动判断，如果某个域名在多个服务商处都配置有解析，可手动传此参数",
+	Usage:    "域名注册商 ali/cf。同时配置多个服务商时需传此参数，或在配置文件中为各服务商配置 domains 后按域名自动选择；域名重复时必须传此参数",
 	Required: false,
 }

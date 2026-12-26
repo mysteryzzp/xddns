@@ -31,10 +31,17 @@ ali:
   region: cn-shenzhen
   key_id: xxxxx
   key_secret: xxxxx
+  domains:
+    - a.com
+    - b.com
 
 cloudflare:
   token: xxxxx
-```
+  domains:
+    - c.com
+`
+
+同时配置了多个服务商时，通过 --register 指定服务商，或在上面的 domains 中配置各服务商拥有的域名以按域名选择。若同一个域名同时出现在多个服务商的 domains 中，则必须通过 --register 指定服务商。``
 
 ### 通过命令行参数指定配置文件
 

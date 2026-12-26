@@ -124,36 +124,58 @@ func obtainClient(register string, fullDomain string) (dns.IDns, error) {
 		}
 		return _cloudflareClient, nil
 	case "":
-		// auto-detect below
+		// select below
 	default:
 		return nil, fmt.Errorf("不支持的域名注册商: %s (可选: ali/cf)", register)
 	}
-	if _cloudflareClient == nil && _aliClient == nil {
+	type provider struct {
+		name    string
+		client  dns.IDns
+		domains []string
+	}
+	var providers []provider
+	if _cloudflareClient != nil {
+		providers = append(providers, provider{
+			name:    "cloudflare",
+			client:  _cloudflareClient,
+			domains: config.Config.CloudFlare.Domains,
+		})
+	}
+	if _aliClient != nil {
+		providers = append(providers, provider{
+			name:    "ali",
+			client:  _aliClient,
+			domains: config.Config.Ali.Domains,
+		})
+	}
+	if len(providers) == 0 {
 		return nil, errors.New("未配置 ali 或 cloudflare")
 	}
-	var clients = []dns.IDns{_cloudflareClient, _aliClient}
-	var errs []error
-	var listed bool
-	for _, client := range clients {
-		if client == nil {
-			continue
-		}
-		all, e := client.ListMainDomains()
-		if e != nil {
-			errs = append(errs, e)
-			continue
-		}
-		listed = true
-		for _, v := range all {
-			if matchDomain(fullDomain, v.Name) {
-				return client, nil
+	if len(providers) == 1 {
+		return providers[0].client, nil
+	}
+
+	var matched []provider
+	for _, p := range providers {
+		for _, d := range p.domains {
+			if matchDomain(fullDomain, d) {
+				matched = append(matched, p)
+				break
 			}
 		}
 	}
-	if !listed && len(errs) > 0 {
-		return nil, errors.Join(errs...)
+	switch len(matched) {
+	case 1:
+		return matched[0].client, nil
+	case 0:
+		return nil, fmt.Errorf("域名 %s 未匹配到服务商，请在配置文件中配置 domains 或通过 --register 指定服务商 (ali/cf)", fullDomain)
+	default:
+		names := make([]string, 0, len(matched))
+		for _, p := range matched {
+			names = append(names, p.name)
+		}
+		return nil, fmt.Errorf("域名 %s 同时匹配多个服务商 (%s)，请通过 --register 指定服务商", fullDomain, strings.Join(names, "/"))
 	}
-	return nil, errors.New("找不到域名")
 }
 
 func main() {
