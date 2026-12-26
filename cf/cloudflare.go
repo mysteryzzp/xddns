@@ -29,9 +29,11 @@ func (cf *DnsCloudFlare) resolve(domain string) (*dns.DomainResolved, error) {
 	if e != nil {
 		return nil, e
 	}
+	normalized := dns.NormalizeDomain(domain)
 	for _, v := range all {
-		if domain == v.Name || strings.HasSuffix(domain, "."+v.Name) {
-			rr := strings.TrimSuffix(domain, v.Name)
+		name := dns.NormalizeDomain(v.Name)
+		if normalized == name || strings.HasSuffix(normalized, "."+name) {
+			rr := strings.TrimSuffix(normalized, name)
 			if strings.HasSuffix(rr, ".") {
 				rr = rr[0 : len(rr)-1]
 			} else if rr == "" {
@@ -128,9 +130,10 @@ func (cf *DnsCloudFlare) ListAllRecords(domain string) ([]dns.Record, error) {
 
 func (cf *DnsCloudFlare) QueryRecords(params dns.QueryRecordParams) ([]dns.Record, error) {
 	logger.Debugf("cf.QueryRecords domain=%s type=%s", params.Domain, params.Type)
-	info, e := cf.resolve(params.Domain)
+	domain := dns.NormalizeDomain(params.Domain)
+	info, e := cf.resolve(domain)
 	if e != nil {
-		return nil, fmt.Errorf("cloudflare query records for %s: %w", params.Domain, e)
+		return nil, fmt.Errorf("cloudflare query records for %s: %w", domain, e)
 	}
 	rtn := make([]dns.Record, 0)
 	page := 1
@@ -138,12 +141,12 @@ func (cf *DnsCloudFlare) QueryRecords(params dns.QueryRecordParams) ([]dns.Recor
 		res, e := api.List(ApiListParams{
 			Zone:    info.DomainName,
 			Type:    params.Type,
-			Name:    params.Domain,
+			Name:    domain,
 			Page:    page,
 			PerPage: 100,
 		})
 		if e != nil {
-			return nil, fmt.Errorf("cloudflare query records for %s (page %d): %w", params.Domain, page, e)
+			return nil, fmt.Errorf("cloudflare query records for %s (page %d): %w", domain, page, e)
 		}
 		for _, v := range res.Result {
 			rtn = append(rtn, dns.Record{
@@ -179,15 +182,16 @@ func validateCFTTL(ttl int, proxied bool) error {
 
 func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
 	logger.Debugf("cf.AddRecord domain=%s type=%s", params.Domain, params.Type)
-	if params.Enabled != nil && !*params.Enabled {
-		return fmt.Errorf("cloudflare add record %s: %w: enabled=false", params.Domain, dns.ErrUnsupportedField)
+	if params.Enabled != nil {
+		return fmt.Errorf("cloudflare add record %s: %w: enabled", params.Domain, dns.ErrUnsupportedField)
 	}
 	if params.Priority != nil {
 		return fmt.Errorf("cloudflare add record %s: %w: priority", params.Domain, dns.ErrUnsupportedField)
 	}
-	info, e := cf.resolve(params.Domain)
+	domain := dns.NormalizeDomain(params.Domain)
+	info, e := cf.resolve(domain)
 	if e != nil {
-		return fmt.Errorf("cloudflare add record %s: %w", params.Domain, e)
+		return fmt.Errorf("cloudflare add record %s: %w", domain, e)
 	}
 	proxied := false
 	if params.Proxied != nil {
@@ -195,13 +199,13 @@ func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
 	}
 	if params.TTL != nil {
 		if err := validateCFTTL(*params.TTL, proxied); err != nil {
-			return fmt.Errorf("cloudflare add record %s: %w", params.Domain, err)
+			return fmt.Errorf("cloudflare add record %s: %w", domain, err)
 		}
 	}
 	args := CreateParams{
 		Zone:    info.DomainName,
 		Content: params.Value,
-		Name:    params.Domain,
+		Name:    domain,
 		Type:    params.Type,
 		Proxied: proxied,
 		TTL:     params.TTL,
@@ -214,30 +218,30 @@ func (cf *DnsCloudFlare) AddRecord(params dns.AddRecordParams) error {
 
 func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 	logger.Debugf("cf.EditRecord domain=%s type=%s", params.Domain, params.Type)
-	if params.Enabled != nil && !*params.Enabled {
-		return fmt.Errorf("cloudflare edit record %s: %w: enabled=false", params.Domain, dns.ErrUnsupportedField)
+	if params.Enabled != nil {
+		return fmt.Errorf("cloudflare edit record %s: %w: enabled", params.Domain, dns.ErrUnsupportedField)
 	}
 	if params.Priority != nil {
 		return fmt.Errorf("cloudflare edit record %s: %w: priority", params.Domain, dns.ErrUnsupportedField)
 	}
-	info, e := cf.resolve(params.Domain)
+	domain := dns.NormalizeDomain(params.Domain)
+	info, e := cf.resolve(domain)
 	if e != nil {
-		return fmt.Errorf("cloudflare edit record %s: %w", params.Domain, e)
+		return fmt.Errorf("cloudflare edit record %s: %w", domain, e)
 	}
 	exist, e := cf.QueryRecords(dns.QueryRecordParams{
-		Domain: params.Domain,
+		Domain: domain,
 		Type:   params.Type,
 	})
 	if e != nil {
-		return fmt.Errorf("cloudflare edit record %s: %w", params.Domain, e)
+		return fmt.Errorf("cloudflare edit record %s: %w", domain, e)
 	}
 	if len(exist) == 0 {
 		return cf.AddRecord(dns.AddRecordParams{
-			Domain:   params.Domain,
+			Domain:   domain,
 			Type:     params.Type,
 			Value:    params.Value,
 			TTL:      params.TTL,
-			Enabled:  params.Enabled,
 			Proxied:  params.Proxied,
 			Priority: params.Priority,
 		})
@@ -252,7 +256,7 @@ func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 		ttl = *params.TTL
 	}
 	if err := validateCFTTL(ttl, proxied); err != nil {
-		return fmt.Errorf("cloudflare edit record %s: %w", params.Domain, err)
+		return fmt.Errorf("cloudflare edit record %s: %w", domain, err)
 	}
 	if first.Value == params.Value && first.Proxied == proxied && first.TTL == ttl {
 		return nil
@@ -260,7 +264,7 @@ func (cf *DnsCloudFlare) EditRecord(params dns.EditRecordParams) error {
 	args := UpdateParams{
 		Zone:     info.DomainName,
 		RecordID: first.Id,
-		Name:     params.Domain,
+		Name:     domain,
 		Type:     params.Type,
 		Content:  params.Value,
 		Proxied:  &proxied,

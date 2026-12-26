@@ -51,15 +51,16 @@ func findConfigFile(file string) string {
 
 func Init(file string) error {
 	file = findConfigFile(file)
-	Config = &appConfig{}
+	cfg := &appConfig{}
 	f, err := os.Open(file)
 	if err != nil {
 		return fmt.Errorf("open config %s: %w", file, err)
 	}
 	defer f.Close()
-	if err := yaml.NewDecoder(f).Decode(Config); err != nil {
+	if err := yaml.NewDecoder(f).Decode(cfg); err != nil {
 		return fmt.Errorf("decode config %s: %w", file, err)
 	}
+	Config = cfg
 	logger.Debugf("config loaded from %s (ali=%v, cloudflare=%v)", file, Config.Ali.KeyId != "", Config.CloudFlare.Token != "")
 	return nil
 }

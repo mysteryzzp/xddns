@@ -54,7 +54,7 @@ func TestAliEditRecordPreservesTTLAndPriority(t *testing.T) {
 		}
 	})
 
-	records, err := client.QueryRecords(dns.QueryRecordParams{Domain: "www.example.com", Type: "A"})
+	records, err := client.QueryRecords(dns.QueryRecordParams{Domain: "WWW.Example.COM", Type: "A"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +99,12 @@ func TestAliEditRecordPreservesTTLAndPriority(t *testing.T) {
 		Enabled: boolPtr(false),
 	}); !errors.Is(err, dns.ErrUnsupportedField) {
 		t.Fatalf("expected unsupported field error, got %v", err)
+	}
+	if err := client.EditRecord(dns.EditRecordParams{
+		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",
+		Enabled: boolPtr(true),
+	}); !errors.Is(err, dns.ErrUnsupportedField) {
+		t.Fatalf("expected unsupported field error for enabled=true, got %v", err)
 	}
 	if err := client.EditRecord(dns.EditRecordParams{
 		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",
@@ -159,5 +165,11 @@ func TestAliAddRecordPriority(t *testing.T) {
 		Domain: "a.example.com", Type: "A", Value: "1.2.3.4", TTL: intPtr(0),
 	}); !errors.Is(err, dns.ErrInvalidField) {
 		t.Fatalf("expected invalid ttl error, got %v", err)
+	}
+
+	if err := client.AddRecord(dns.AddRecordParams{
+		Domain: "a.example.com", Type: "A", Value: "1.2.3.4", Enabled: boolPtr(true),
+	}); !errors.Is(err, dns.ErrUnsupportedField) {
+		t.Fatalf("expected enabled unsupported error, got %v", err)
 	}
 }

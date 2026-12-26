@@ -56,19 +56,35 @@ func GetExternalIpv4() (string, error) {
 	return get("ipv4")
 }
 
-// 获取本机的公网ipv6地址。优先获取eui64格式地址。
-// 如果本机没有公网地址，则会返回实际访问外网使用的ipv6地址(一般是上级路由公网地址),同时返回一个error
-func GetExternalIpv6() (string, error) {
-	remoteIP, err := get("ipv6")
-	logger.Debugf("jsonip remoteIP=%s", remoteIP)
-	if err != nil {
-		return "", fmt.Errorf("get ipv6 from jsonip: %w", err)
+type IPv6Source string
+
+const (
+	IPv6SourceEUI64  IPv6Source = "eui64"
+	IPv6SourceLocal  IPv6Source = "local"
+	IPv6SourceRemote IPv6Source = "remote"
+)
+
+func pickLocalIPv6(ips []net.IP) (string, IPv6Source) {
+	for _, ip := range ips {
+		if isEUI64(ip) {
+			return ip.String(), IPv6SourceEUI64
+		}
 	}
+	if len(ips) > 0 {
+		return ips[0].String(), IPv6SourceLocal
+	}
+	return "", ""
+}
+
+// 获取本机的公网ipv6地址。优先获取eui64格式地址。
+// 返回地址来源：eui64（本地 EUI64 地址）、local（本地普通公网地址）、
+// remote（本机无公网地址时 jsonip 探测到的远端地址）。
+func GetExternalIpv6() (string, IPv6Source, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return "", fmt.Errorf("list network interfaces: %w", err)
+		return "", "", fmt.Errorf("list network interfaces: %w", err)
 	}
-	var ips = make([]*net.IPNet, 0)
+	var ips = make([]net.IP, 0)
 	for _, inter := range interfaces {
 		addrs, err := inter.Addrs()
 		if err != nil {
@@ -78,11 +94,8 @@ func GetExternalIpv6() (string, error) {
 		for _, addr := range addrs {
 			switch v := addr.(type) {
 			case *net.IPNet:
-				{
-					if v.IP.To4() == nil && v.IP.IsGlobalUnicast() && !v.IP.IsPrivate() {
-						ips = append(ips, v)
-					}
-					break
+				if v.IP.To4() == nil && v.IP.IsGlobalUnicast() && !v.IP.IsPrivate() {
+					ips = append(ips, v.IP)
 				}
 			}
 		}
@@ -91,23 +104,18 @@ func GetExternalIpv6() (string, error) {
 	for _, v := range ips {
 		logger.Debugf("interface ipv6=%s", v)
 	}
-	var found string
-	if len(ips) > 0 {
-		for _, ip := range ips {
-			if isEUI64(ip.IP) {
-				logger.Debugf("found eui64 ipv6=%s", ip.IP.String())
-				found = ip.IP.String()
-				break
-			}
-		}
-		if found == "" {
-			found = ips[0].IP.String()
-		}
+	if ip, source := pickLocalIPv6(ips); ip != "" {
+		logger.Debugf("found %s ipv6=%s", source, ip)
+		return ip, source, nil
 	}
-	logger.Debugf("found ipv6=%s", found)
-	if found != "" {
-		return found, nil
-	} else {
-		return remoteIP, errors.New("no global unicast ipv6 found")
+	remoteIP, err := get("ipv6")
+	logger.Debugf("jsonip remoteIP=%s", remoteIP)
+	if err != nil {
+		return "", "", fmt.Errorf("get ipv6 from jsonip: %w", err)
 	}
+	if remoteIP == "" {
+		return "", "", errors.New("no ipv6 address found")
+	}
+	logger.Debugf("found remote ipv6=%s", remoteIP)
+	return remoteIP, IPv6SourceRemote, nil
 }

@@ -17,7 +17,6 @@ var cmdAdd = &cli.Command{
 		flagRecordType,
 		flagValue,
 		flagTTL,
-		flagEnabled,
 		flagProxied,
 		flagPriority,
 		flagRegister,
@@ -30,7 +29,6 @@ func actionAdd(ctx *cli.Context) error {
 	t := flagRecordType.Get(ctx)
 	value := flagValue.Get(ctx)
 	ttl := optionalIntFlag(ctx, "ttl")
-	enabled := optionalBoolFlag(ctx, "enabled")
 	proxied := optionalBoolFlag(ctx, "proxied")
 	priority := optionalIntFlag(ctx, "priority")
 	register := flagRegister.Get(ctx)
@@ -50,7 +48,6 @@ func actionAdd(ctx *cli.Context) error {
 		Type:     t,
 		Value:    value,
 		TTL:      ttl,
-		Enabled:  enabled,
 		Proxied:  proxied,
 		Priority: priority,
 	})

@@ -100,6 +100,11 @@ var _aliClient dns.IDns
 var _cloudflareClient dns.IDns
 
 func matchDomain(fullDomain, mainDomain string) bool {
+	fullDomain = dns.NormalizeDomain(fullDomain)
+	mainDomain = dns.NormalizeDomain(mainDomain)
+	if fullDomain == "" || mainDomain == "" {
+		return false
+	}
 	return fullDomain == mainDomain || strings.HasSuffix(fullDomain, "."+mainDomain)
 }
 

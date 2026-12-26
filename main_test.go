@@ -134,6 +134,31 @@ func TestObtainClientMatchConfiguredDomains(t *testing.T) {
 	}
 }
 
+func TestMatchDomainCaseInsensitive(t *testing.T) {
+	if !matchDomain("WWW.Example.COM", "example.com") {
+		t.Fatal("expected case-insensitive subdomain match")
+	}
+	if !matchDomain("example.com.", "EXAMPLE.COM") {
+		t.Fatal("expected case-insensitive root domain match with trailing dot")
+	}
+	if matchDomain("notexample.com", "example.com") {
+		t.Fatal("unexpected suffix match")
+	}
+}
+
+func TestObtainClientMatchConfiguredDomainsCaseInsensitive(t *testing.T) {
+	defer resetTestClients()
+	resetTestClients()
+	loadTestConfig(t, "ali:\n  key_id: k\n  key_secret: s\n  region: cn-shenzhen\n  domains:\n    - Ali.Example.COM\ncloudflare:\n  token: test-token\n  domains:\n    - CF.Example.COM\n")
+
+	if c, err := obtainClient("", "WWW.ali.example.com"); err != nil || c != _aliClient {
+		t.Fatalf("expected ali client for mixed-case domain, got client=%v err=%v", c, err)
+	}
+	if c, err := obtainClient("", "cf.example.com."); err != nil || c != _cloudflareClient {
+		t.Fatalf("expected cloudflare client for mixed-case trailing-dot domain, got client=%v err=%v", c, err)
+	}
+}
+
 func TestObtainClientDuplicateDomainRequiresRegister(t *testing.T) {
 	defer resetTestClients()
 	resetTestClients()

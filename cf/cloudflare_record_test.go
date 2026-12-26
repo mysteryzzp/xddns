@@ -67,7 +67,7 @@ func TestCloudFlareEditRecordPreservesAndUpdatesFields(t *testing.T) {
 		}
 	})
 
-	records, err := client.QueryRecords(dns.QueryRecordParams{Domain: "www.example.com", Type: "A"})
+	records, err := client.QueryRecords(dns.QueryRecordParams{Domain: "WWW.Example.COM", Type: "A"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,13 +134,20 @@ func TestCloudFlareEditRecordPreservesAndUpdatesFields(t *testing.T) {
 		t.Fatalf("unexpected unproxied update body: %v", lastBody)
 	}
 
-	// Cloudflare 不支持关闭记录
+	// Cloudflare 不支持修改启用状态
 	err = client.EditRecord(dns.EditRecordParams{
 		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",
 		Enabled: boolPtr(false),
 	})
 	if !errors.Is(err, dns.ErrUnsupportedField) {
 		t.Fatalf("expected unsupported field error, got %v", err)
+	}
+	err = client.EditRecord(dns.EditRecordParams{
+		Domain: "www.example.com", Type: "A", Value: "5.6.7.8",
+		Enabled: boolPtr(true),
+	})
+	if !errors.Is(err, dns.ErrUnsupportedField) {
+		t.Fatalf("expected unsupported field error for enabled=true, got %v", err)
 	}
 	if patchCount != 3 {
 		t.Fatalf("expected 3 patch calls, got %d", patchCount)
@@ -195,5 +202,10 @@ func TestCloudFlareAddRecordSendsProxiedAndTTL(t *testing.T) {
 	}
 	if _, ok := lastBody["ttl"]; ok {
 		t.Fatalf("unset TTL should be omitted and left to provider, got body: %v", lastBody)
+	}
+	if err := client.AddRecord(dns.AddRecordParams{
+		Domain: "a.example.com", Type: "A", Value: "1.2.3.4", Enabled: boolPtr(true),
+	}); !errors.Is(err, dns.ErrUnsupportedField) {
+		t.Fatalf("expected enabled unsupported error, got %v", err)
 	}
 }
